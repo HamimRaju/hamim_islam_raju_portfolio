@@ -1,26 +1,11 @@
-import { Suspense } from "react";
 import { getAdminDashboardData } from "@/lib/projects/queries";
 import ProjectManager from "./project-manager";
 
-export default function AdminPage() {
-  return (
-    <Suspense
-      fallback={
-        <div
-          aria-label="Loading administrator dashboard"
-          className="min-h-screen w-full animate-pulse bg-[#050b12]"
-          role="status"
-        >
-          <span className="sr-only">Loading administrator dashboard…</span>
-        </div>
-      }
-    >
-      <AdminDashboard />
-    </Suspense>
-  );
-}
+// Keep request-time authorization in the page render instead of serving a
+// cached shell before the Better Auth session has been checked.
+export const instant = false;
 
-async function AdminDashboard() {
+export default async function AdminPage() {
   const dashboard = await getAdminDashboardData();
 
   return (
