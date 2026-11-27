@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import type { MouseEvent } from "react";
+import type {
+  PublicProjectDTO,
+  PublicProjectsResult,
+} from "@/lib/projects/types";
 
 /* ==========================================================================
    1. TYPES
@@ -9,17 +13,7 @@ import type { MouseEvent } from "react";
 
 type Category = "All" | "Full-Stack" | "Frontend";
 
-type Project = {
-  id: number;
-  title: string;
-  description: string;
-  category: Exclude<Category, "All">;
-  technologies: string[];
-  image: string;
-  liveUrl: string;
-  githubUrl: string;
-  featured?: boolean; // gives the card a permanent emerald glow border
-};
+type Project = PublicProjectDTO;
 
 /* ==========================================================================
    2. DATA  (edit your projects and filters here)
@@ -29,81 +23,6 @@ const filters: Category[] = ["All", "Full-Stack", "Frontend"];
 
 // How many cards show before "View More Projects" is clicked
 const INITIAL_COUNT = 3;
-
-const projects: Project[] = [
-{
-    id: 1,
-    title: "Bazar-Dor",
-    description:
-     "Real-time market price tracker with secure login, live vegetable rate updates, and instant price comparisons.",
-    category: "Full-Stack",
-    technologies: ["Next.js", "Tailwind", "MongoDB"],
-    image: "/Bazar-Dor.png",
-    liveUrl: "https://ph-b14-a07.vercel.app",
-    githubUrl: "https://github.com/HamimRaju/Bazar-Dor",
-  },
-  {
-    id: 2,
-    title: "Muscle Maker FITLOG",
-    description:
-      "Fitness tracking dashboard featuring custom workout logs, progress monitoring, and dynamic exercise insights for an optimal gym experience.",
-    category: "Full-Stack",
-    technologies: ["Next.js", "Typescript", "Tailwind CSS"],
-    image:
-      "/Muscle-Maker.png",
-    liveUrl: "https://ph-b14-a06.vercel.app",
-    githubUrl: "https://github.com/HamimRaju/Muscle-Maker",
-    featured: true,
-  },
-  {
-    id: 3,
-    title: "Cyber3D Developer Hub",
-    description:
-      "Interactive 3D web experience with WebGL canvas shaders, dynamic lighting, and responsive UI interactions.",
-    category: "Frontend",
-    technologies: ["Three.js", "GSAP", "Tailwind"],
-    image:
-      "https://images.unsplash.com/photo-1510511459019-5dda7724fd87?auto=format&fit=crop&w=1000&q=85",
-    liveUrl: "https://example.com",
-    githubUrl: "https://github.com/",
-  },
-  {
-    id: 4,
-    title: "DevFlow Task Manager",
-    description:
-      "A productivity workspace for managing projects, tracking tasks, and collaborating through a clean, responsive interface.",
-    category: "Full-Stack",
-    technologies: ["Next.js", "TypeScript", "PostgreSQL"],
-    image:
-      "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1000&q=85",
-    liveUrl: "https://example.com",
-    githubUrl: "https://github.com/",
-  },
-  {
-    id: 5,
-    title: "Lumina Landing Page",
-    description:
-      "A modern product landing page featuring fluid transitions, bold typography, responsive layouts, and reusable UI components.",
-    category: "Frontend",
-    technologies: ["React", "Tailwind CSS", "Framer Motion"],
-    image:
-      "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=1000&q=85",
-    liveUrl: "https://example.com",
-    githubUrl: "https://github.com/",
-  },
-  {
-    id: 6,
-    title: "CloudSync API Platform",
-    description:
-      "A backend service for managing application data with authentication, structured API endpoints, and database integration.",
-    category: "Full-Stack",
-    technologies: ["Node.js", "Express", "MongoDB"],
-    image:
-      "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=1000&q=85",
-    liveUrl: "https://example.com",
-    githubUrl: "https://github.com/",
-  },
-];
 
 /* ==========================================================================
    3. ICONS
@@ -222,9 +141,11 @@ function SectionHeading({ visible }: { visible: boolean }) {
 
 function FilterTabs({
   active,
+  projects,
   onChange,
 }: {
   active: Category;
+  projects: Project[];
   onChange: (filter: Category) => void;
 }) {
   return (
@@ -328,12 +249,14 @@ function ProjectCard({ project }: { project: Project }) {
 
         {/* ---------- Image ---------- */}
         <div className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-slate-900 to-slate-950">
-          <img
-            src={project.image}
-            alt={`${project.title} preview`}
-            loading="lazy"
-            className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
-          />
+          {project.image ? (
+            <img
+              src={project.image}
+              alt={`${project.title} preview`}
+              loading="lazy"
+              className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+            />
+          ) : null}
 
           {/* Color tint + fade into the card */}
           <div className="absolute inset-0 bg-gradient-to-t from-[#0a1220] via-[#0a1220]/20 to-cyan-500/10" />
@@ -461,11 +384,67 @@ function ViewMoreButton({
   );
 }
 
+export function ProjectsLoading() {
+  return (
+    <section
+      id="projects"
+      aria-busy="true"
+      className="relative isolate overflow-hidden bg-[#030710] px-4 py-16 text-white sm:px-8 sm:py-20 lg:min-h-screen lg:px-[3.8%] lg:py-24"
+    >
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_72%_45%,rgba(0,94,83,0.18),transparent_42%),linear-gradient(120deg,#030710,#041019_60%,#03151b)]" />
+      <div className="pointer-events-none absolute inset-0 -z-10 opacity-35 [background-image:radial-gradient(circle,#d8f2ff_1px,transparent_1.5px)] [background-position:15px_25px] [background-size:181px_163px]" />
+      <div className="pointer-events-none absolute -left-24 top-1/4 -z-10 h-72 w-72 rounded-full bg-cyan-500/10 blur-[110px]" />
+      <div className="pointer-events-none absolute -right-24 bottom-1/4 -z-10 h-80 w-80 rounded-full bg-emerald-500/10 blur-[120px]" />
+
+      <div className="mx-auto max-w-[1400px]">
+        <div className="mb-10 flex flex-col gap-7 sm:mb-14 lg:flex-row lg:items-end lg:justify-between">
+          <SectionHeading visible />
+          <div
+            aria-hidden="true"
+            className="h-[52px] w-full animate-pulse rounded-2xl border border-slate-700/50 bg-[#0d1626]/90 sm:w-[345px]"
+          />
+        </div>
+
+        <div
+          aria-hidden="true"
+          className="grid grid-cols-1 items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-3 xl:gap-7"
+        >
+          {[0, 1, 2].map((placeholder) => (
+            <div
+              className="animate-pulse rounded-[24px] border border-slate-700/40 bg-[#0a1220] p-px"
+              key={placeholder}
+            >
+              <div className="overflow-hidden rounded-[23px]">
+                <div className="aspect-[16/10] bg-slate-800/60" />
+                <div className="space-y-4 p-5 sm:p-6">
+                  <div className="h-5 w-2/3 rounded-full bg-slate-800/70" />
+                  <div className="h-4 w-full rounded-full bg-slate-800/50" />
+                  <div className="h-4 w-4/5 rounded-full bg-slate-800/50" />
+                  <div className="h-10 rounded-full bg-slate-800/50" />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <span className="sr-only" role="status">
+        Loading portfolio projects…
+      </span>
+    </section>
+  );
+}
+
 /* ==========================================================================
    8. PROJECTS SECTION  (background + layout)
    ========================================================================== */
 
-export default function Projects() {
+export default function Projects({
+  projectsPromise,
+}: {
+  projectsPromise: Promise<PublicProjectsResult>;
+}) {
+  const result = use(projectsPromise);
+  const { projects } = result;
   const [activeFilter, setActiveFilter] = useState<Category>("All");
   const [showAll, setShowAll] = useState(false);
   const { ref, visible } = useInView<HTMLElement>();
@@ -500,7 +479,11 @@ export default function Projects() {
         {/* Heading + filters */}
         <div className="mb-10 flex flex-col gap-7 sm:mb-14 lg:flex-row lg:items-end lg:justify-between">
           <SectionHeading visible={visible} />
-          <FilterTabs active={activeFilter} onChange={changeFilter} />
+          <FilterTabs
+            active={activeFilter}
+            onChange={changeFilter}
+            projects={projects}
+          />
         </div>
 
         {/* Project cards (key on filter so cards re-animate when it changes) */}
@@ -508,15 +491,41 @@ export default function Projects() {
           key={activeFilter}
           className="grid grid-cols-1 items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-3 xl:gap-7"
         >
-          {displayedProjects.map((project, index) => (
+          {result.error ? (
             <div
-              key={project.id}
-              className={`min-w-0 ${visible ? "animate-hero-in" : "opacity-0"}`}
-              style={{ animationDelay: `${(index % INITIAL_COUNT) * 110}ms` }}
+              className="col-span-full rounded-2xl border border-amber-300/15 bg-[#0a1220]/80 px-5 py-10 text-center"
+              role="alert"
             >
-              <ProjectCard project={project} />
+              <p className="font-semibold text-slate-100">
+                Projects are temporarily unavailable.
+              </p>
+              <p className="mt-2 text-sm text-slate-400">
+                Please try again in a little while.
+              </p>
             </div>
-          ))}
+          ) : projects.length === 0 ? (
+            <div
+              className="col-span-full rounded-2xl border border-dashed border-slate-700/50 bg-[#0a1220]/60 px-5 py-10 text-center"
+              role="status"
+            >
+              <p className="font-semibold text-slate-100">
+                No projects available yet.
+              </p>
+              <p className="mt-2 text-sm text-slate-400">
+                New portfolio work will appear here soon.
+              </p>
+            </div>
+          ) : (
+            displayedProjects.map((project, index) => (
+              <div
+                key={project.id}
+                className={`min-w-0 ${visible ? "animate-hero-in" : "opacity-0"}`}
+                style={{ animationDelay: `${(index % INITIAL_COUNT) * 110}ms` }}
+              >
+                <ProjectCard project={project} />
+              </div>
+            ))
+          )}
         </div>
 
         {/* View more / View less */}

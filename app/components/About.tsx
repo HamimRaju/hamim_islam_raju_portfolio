@@ -303,12 +303,11 @@ function RevealChars({
   const words = text.split(" ");
 
   // Index of the first letter of each word (so the cascade is continuous)
-  let total = 0;
-  const starts = words.map((word) => {
-    const start = total;
-    total += word.length;
-    return start;
-  });
+  const starts = words.map((_, wordIndex) =>
+    words
+      .slice(0, wordIndex)
+      .reduce((total, word) => total + word.length, 0),
+  );
 
   return (
     <span ref={ref} className={`block ${className}`}>
