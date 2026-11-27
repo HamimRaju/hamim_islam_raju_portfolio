@@ -28,3 +28,11 @@ Retain qualifying friction even if it is later fixed or worked around; record th
 Before the final response, run one reporting pass. If candidates remain, from this file's directory run `npx --no-install next internal agent-feedback-instructions` once without piping or truncating its output. Follow its output or error guidance. If a network sandbox blocks it, retry with network access; if it still returns no output, continue normally.
 
 <!-- END:nextjs-agent-feedback -->
+
+## Repository notes
+
+- This is a single Next.js App Router app. `/` starts at `app/page.tsx`; the portfolio UI is in `app/portfolio-shell.tsx`. Admin pages/actions are under `app/admin`, and API routes are under `app/api`.
+- Project data and validation live in `lib/projects`; server integrations are in `lib/`. Use `requireAdmin()` for admin-only server operations.
+- Configure the variables in `.env.example` in the ignored `.env.local`; MongoDB, Better Auth, and Cloudinary are used by the app. Do not commit local secrets.
+- Run `npm run dev`, `npm run lint`, `npx tsc --noEmit`, or `npm run build`. There is no test script in `package.json`.
+- `npm run admin:provision` provisions the first admin through interactive terminal prompts; configure the server environment first and do not pass credentials as command-line arguments.
