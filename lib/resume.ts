@@ -8,6 +8,7 @@ import { getCloudinaryEnvironment, getDatabaseEnvironment } from "./server-env";
 import { MAX_RESUME_BYTES } from "./resume-constraints";
 
 const RESUME_PUBLIC_ID_PREFIX = "portfolio-resume-";
+const RESUME_DELIVERY_TYPE = "upload";
 const UPLOAD_INTENT_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
 type ResumeUploadIntent = {
@@ -22,14 +23,63 @@ type ResumeDocument = {
   _id: "current";
   publicId: string;
   url: string;
+  assetId?: string;
+  bytes?: number;
+  format?: string;
+  deliveryType?: "upload";
   updatedAt: Date;
 };
 
 export type ResumeDTO = {
   publicId: string;
   url: string;
+  assetId?: string;
+  bytes?: number;
+  format?: string;
+  deliveryType?: "upload";
   updatedAt: string;
 };
+
+export async function fetchCloudinaryResume(
+  resume: ResumeDTO,
+  range?: string | null,
+): Promise<Response> {
+  const environment = configureCloudinary();
+  if (!isValidResumeUrl(resume.url, resume.publicId, environment.cloudName)) {
+    throw new Error("Invalid resume URL.");
+  }
+
+  // Keep this signed API URL server-side; the product's public PDF delivery
+  // policy blocks the otherwise-valid CDN URL for this asset.
+  const downloadUrl = cloudinary.utils.private_download_url(
+    resume.publicId,
+    "pdf",
+    {
+      resource_type: "image",
+      type: RESUME_DELIVERY_TYPE,
+      expires_at: Math.floor(Date.now() / 1000) + 5 * 60,
+      attachment: false,
+    },
+  );
+  if (!isValidResumeDownloadUrl(downloadUrl, resume.publicId, environment)) {
+    throw new Error("Could not create a secure resume download URL.");
+  }
+
+  const upstream = await fetch(downloadUrl, {
+    cache: "no-store",
+    redirect: "error",
+    headers: range ? { Range: range } : undefined,
+  });
+
+  if (
+    !isValidResumeDownloadUrl(upstream.url, resume.publicId, environment)
+  ) {
+    await upstream.body?.cancel().catch(() => {});
+    throw new Error("Unexpected resume redirect.");
+  }
+
+  return upstream;
+}
 
 export class ResumeValidationError extends Error {
   constructor() {
@@ -95,6 +145,32 @@ function isValidResumeUrl(
   }
 }
 
+function isValidResumeDownloadUrl(
+  value: unknown,
+  publicId: string,
+  environment: ReturnType<typeof getCloudinaryEnvironment>,
+): value is string {
+  if (typeof value !== "string") return false;
+
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === "https:" &&
+      url.hostname === "api.cloudinary.com" &&
+      url.pathname ===
+        `/v1_1/${encodeURIComponent(environment.cloudName)}/image/download` &&
+      url.searchParams.get("public_id") === publicId &&
+      url.searchParams.get("format") === "pdf" &&
+      url.searchParams.get("type") === RESUME_DELIVERY_TYPE &&
+      url.searchParams.get("api_key") === environment.apiKey &&
+      url.searchParams.has("signature") &&
+      url.searchParams.has("timestamp")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function createResumeUploadSignature(ownerId: string) {
   const environment = configureCloudinary();
   const timestamp = Math.floor(Date.now() / 1000);
@@ -104,6 +180,7 @@ export async function createResumeUploadSignature(ownerId: string) {
     overwrite: false,
     public_id: publicId,
     timestamp,
+    type: RESUME_DELIVERY_TYPE,
   };
 
   await getUploadIntentsCollection().insertOne({
@@ -124,12 +201,20 @@ export async function createResumeUploadSignature(ownerId: string) {
     ),
     timestamp,
     allowedFormats: "pdf",
+    deliveryType: RESUME_DELIVERY_TYPE,
   };
 }
 
 async function getVerifiedCloudinaryResume(
   publicId: string,
-): Promise<{ publicId: string; url: string }> {
+): Promise<{
+  publicId: string;
+  url: string;
+  assetId: string;
+  bytes: number;
+  format: string;
+  deliveryType: "upload";
+}> {
   const environment = configureCloudinary();
   const resource = await cloudinary.api.resource(publicId, {
     resource_type: "image",
@@ -138,7 +223,9 @@ async function getVerifiedCloudinaryResume(
 
   if (
     resource.public_id !== publicId ||
+    typeof resource.asset_id !== "string" ||
     resource.resource_type !== "image" ||
+    resource.type !== RESUME_DELIVERY_TYPE ||
     typeof resource.bytes !== "number" ||
     resource.bytes <= 0 ||
     resource.bytes > MAX_RESUME_BYTES ||
@@ -149,7 +236,14 @@ async function getVerifiedCloudinaryResume(
     throw new ResumeValidationError();
   }
 
-  return { publicId, url: resource.secure_url };
+  return {
+    publicId,
+    url: resource.secure_url,
+    assetId: resource.asset_id,
+    bytes: resource.bytes,
+    format: resource.format.toLowerCase(),
+    deliveryType: RESUME_DELIVERY_TYPE,
+  };
 }
 
 async function deleteCloudinaryResume(publicId: string): Promise<void> {
@@ -195,6 +289,10 @@ export async function finalizePendingResume(
         $set: {
           publicId: verified.publicId,
           url: verified.url,
+          assetId: verified.assetId,
+          bytes: verified.bytes,
+          format: verified.format,
+          deliveryType: verified.deliveryType,
           updatedAt,
         },
       },
@@ -285,7 +383,18 @@ export async function getCurrentResume(): Promise<ResumeDTO | null> {
   if (
     !document ||
     !isResumePublicId(document.publicId) ||
-    !(document.updatedAt instanceof Date)
+    !(document.updatedAt instanceof Date) ||
+    (document.assetId !== undefined &&
+      typeof document.assetId !== "string") ||
+    (document.deliveryType !== undefined &&
+      document.deliveryType !== RESUME_DELIVERY_TYPE) ||
+    (document.bytes !== undefined &&
+      (!Number.isSafeInteger(document.bytes) ||
+        document.bytes <= 0 ||
+        document.bytes > MAX_RESUME_BYTES)) ||
+    (document.format !== undefined &&
+      (typeof document.format !== "string" ||
+        document.format.toLowerCase() !== "pdf"))
   ) {
     return null;
   }
@@ -304,6 +413,14 @@ export async function getCurrentResume(): Promise<ResumeDTO | null> {
   return {
     publicId: document.publicId,
     url: document.url,
+    ...(typeof document.assetId === "string"
+      ? { assetId: document.assetId }
+      : {}),
+    ...(typeof document.bytes === "number" ? { bytes: document.bytes } : {}),
+    ...(typeof document.format === "string" ? { format: document.format } : {}),
+    ...(document.deliveryType === RESUME_DELIVERY_TYPE
+      ? { deliveryType: document.deliveryType }
+      : {}),
     updatedAt: document.updatedAt.toISOString(),
   };
 }

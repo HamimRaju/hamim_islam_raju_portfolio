@@ -19,6 +19,7 @@ type UploadSignature = {
   signature: string;
   timestamp: number;
   allowedFormats: string;
+  deliveryType: "upload";
 };
 
 type FinalizeResult = {
@@ -35,7 +36,8 @@ function isUploadSignature(value: unknown): value is UploadSignature {
     typeof signature.publicId === "string" &&
     typeof signature.signature === "string" &&
     typeof signature.timestamp === "number" &&
-    typeof signature.allowedFormats === "string"
+    typeof signature.allowedFormats === "string" &&
+    signature.deliveryType === "upload"
   );
 }
 
@@ -72,6 +74,7 @@ function uploadPdfToCloudinary(
     formData.append("timestamp", String(signature.timestamp));
     formData.append("public_id", signature.publicId);
     formData.append("allowed_formats", signature.allowedFormats);
+    formData.append("type", signature.deliveryType);
     formData.append("overwrite", "false");
     formData.append("signature", signature.signature);
 
@@ -118,7 +121,9 @@ function uploadPdfToCloudinary(
         !("public_id" in response) ||
         response.public_id !== signature.publicId ||
         !("resource_type" in response) ||
-        response.resource_type !== "image"
+        response.resource_type !== "image" ||
+        !("type" in response) ||
+        response.type !== signature.deliveryType
       ) {
         reject(new Error("Cloudinary returned an unexpected PDF."));
         return;

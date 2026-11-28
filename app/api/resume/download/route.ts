@@ -1,4 +1,4 @@
-import { getCurrentResume } from "@/lib/resume";
+import { fetchCloudinaryResume, getCurrentResume } from "@/lib/resume";
 
 export async function GET(request: Request): Promise<Response> {
   const resume = await getCurrentResume().catch(() => null);
@@ -7,10 +7,7 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   try {
-    const upstream = await fetch(resume.url, {
-      cache: "no-store",
-      redirect: "error",
-    });
+    const upstream = await fetchCloudinaryResume(resume);
     if (!upstream.ok || !upstream.body) {
       return new Response("The resume is temporarily unavailable.", {
         status: 502,

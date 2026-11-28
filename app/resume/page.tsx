@@ -9,7 +9,7 @@ export const instant = false;
 export default async function ResumePage() {
   await io();
   const resume = await getCurrentResume().catch(() => null);
-  const pdfUrl = resume?.url ?? "/resume.pdf";
+  const pdfUrl = resume ? "/api/resume/preview" : "/resume.pdf";
   const downloadUrl = resume ? "/api/resume/download" : "/resume.pdf";
 
   return (
@@ -76,6 +76,7 @@ export default async function ResumePage() {
       >
         <iframe
           className="min-h-0 w-full flex-1 border-0 bg-white print:h-screen print:flex-none"
+          id="resume-pdf-preview"
           src={`${pdfUrl}#toolbar=0&navpanes=0&scrollbar=0`}
           title="Sheikh Hamim Islam Raju resume PDF"
         />
