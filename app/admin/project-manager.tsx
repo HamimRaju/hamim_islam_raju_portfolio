@@ -17,11 +17,14 @@ import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { deleteProjectAction } from "./actions";
 import ProjectForm from "./project-form";
+import ResumeManager from "./resume-manager";
+import type { ResumeDTO } from "@/lib/resume";
 import type { ProjectDTO } from "@/lib/projects/types";
 
 type ProjectManagerProps = {
   adminName: string;
   adminEmail: string;
+  initialResume: ResumeDTO | null;
   initialProjects: ProjectDTO[];
   loadError: string | null;
 };
@@ -132,6 +135,7 @@ function SignOutButton() {
 export default function ProjectManager({
   adminName,
   adminEmail,
+  initialResume,
   initialProjects,
   loadError,
 }: ProjectManagerProps) {
@@ -298,6 +302,8 @@ export default function ProjectManager({
             </button>
           </div>
         ) : null}
+
+        <ResumeManager initialResume={initialResume} />
 
         <section
           aria-label="Project statistics"
