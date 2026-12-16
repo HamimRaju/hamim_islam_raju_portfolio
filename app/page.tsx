@@ -7,6 +7,7 @@ import Projects from "./components/Projects";
 import Experience from "./components/Experience";
 import Skills from "./components/Skills";
 import Contact from "./components/Contact";
+import InteractiveIdCard from "./components/InteractiveIdCard";
 
 /* ==========================================================================
    1. DATA  (edit text, links and roles here)
@@ -122,7 +123,7 @@ const socialLinks = [
     },
     {
         label: "LinkedIn",
-        href: "https://www.linkedin.com/in/sheikh-hamim-islam-raju-506a1b270/?isSelfProfile=true",
+        href: "https://www.linkedin.com/in/sheikh-hamim-islam-raju-506a1b270/",
         icon: <LinkedInIcon />,
         external: true,
     },
@@ -142,7 +143,7 @@ const socialLinks = [
 
 // Only external links open in a new tab; mailto: stays in the same tab
 const linkProps = (external: boolean) =>
-    external ? { target: "_blank", rel: "noreferrer" } : {};
+    external ? { target: "_blank", rel: "noopener noreferrer" } : {};
 
 /* ==========================================================================
    4. HOOKS
@@ -399,56 +400,7 @@ function SectionDivider() {
 }
 
 /* ==========================================================================
-   6. ROBOT ILLUSTRATION
-   ========================================================================== */
-
-function Robot() {
-    return (
-        <div className="relative mx-auto aspect-[1/1.08] w-full max-w-[300px] animate-float sm:max-w-[380px] lg:max-w-[450px]">
-            {/* Background circle + glow */}
-            <div className="absolute left-1/2 top-[8%] aspect-square w-full -translate-x-1/2 rounded-full border border-emerald-400/10 bg-emerald-400/[0.07] shadow-[inset_0_0_80px_rgba(0,214,160,0.06)]" />
-            <div className="absolute left-1/2 top-[20%] aspect-square w-3/4 -translate-x-1/2 rounded-full bg-emerald-400/10 blur-3xl" />
-
-            {/* Antenna */}
-            <div className="absolute left-1/2 top-[10%] flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full border border-cyan-400/70">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-cyan-300 shadow-[0_0_15px_#00e6ed]" />
-            </div>
-
-            {/* Head + eyes */}
-            <div className="absolute left-1/2 top-[17%] flex h-[47%] w-[67%] -translate-x-1/2 items-center justify-center rounded-[42%_42%_30%_30%] border-2 border-teal-400 bg-gradient-to-br from-teal-700 via-teal-950 to-teal-700 shadow-[inset_0_0_0_12px_rgba(0,20,28,0.35)]">
-                <div className="flex h-[64%] w-[77%] items-center justify-evenly rounded-[24%] border-[3px] border-teal-600 bg-gradient-to-br from-slate-900 to-slate-950">
-                    <span className="h-[38%] w-[12%] animate-pulse rounded-md bg-rose-500 shadow-[0_0_12px_#ff416d]" />
-                    <span className="h-[38%] w-[12%] animate-pulse rounded-md bg-rose-500 shadow-[0_0_12px_#ff416d]" />
-                </div>
-            </div>
-
-            {/* Neck */}
-            <div className="absolute left-1/2 top-[62%] flex h-[7%] w-[32%] -translate-x-1/2 justify-between px-2">
-                <span className="h-full w-1.5 rounded-full bg-teal-500" />
-                <span className="h-full w-1.5 rounded-full bg-teal-500" />
-            </div>
-
-            {/* Body + arms */}
-            <div className="absolute left-1/2 top-[66%] h-[29%] w-[78%] -translate-x-1/2 rounded-[18%_18%_15%_15%] border border-teal-400/30 bg-gradient-to-br from-teal-700 via-teal-600 to-teal-950">
-                <span className="absolute left-1/2 top-[35%] h-[42%] w-[49%] -translate-x-1/2 bg-teal-950 [clip-path:polygon(0_0,100%_0,81%_100%,19%_100%)]" />
-                <span className="absolute -left-[7%] top-[35%] h-[28%] w-[13%] rounded-xl border-2 border-cyan-400 bg-slate-900" />
-                <span className="absolute -right-[7%] top-[35%] h-[28%] w-[13%] rounded-xl border-2 border-cyan-400 bg-slate-900" />
-            </div>
-
-            {/* Feet */}
-            <div className="absolute left-1/2 top-[91%] flex h-[8%] w-[58%] -translate-x-1/2 justify-between">
-                <span className="h-[85%] w-[40%] rounded-[50%] border-2 border-emerald-400 bg-slate-900" />
-                <span className="h-[85%] w-[40%] rounded-[50%] border-2 border-emerald-400 bg-slate-900" />
-            </div>
-
-            {/* Ground shadow */}
-            <div className="absolute bottom-0 left-1/2 -z-10 h-5 w-2/3 -translate-x-1/2 rounded-full bg-black/70 blur-sm" />
-        </div>
-    );
-}
-
-/* ==========================================================================
-   7. NAVIGATION  (sliding hover pill + sliding active pill)
+   6. NAVIGATION  (sliding hover pill + sliding active pill)
    ========================================================================== */
 
 type Box = { left: number; top: number; width: number; height: number };
@@ -457,10 +409,12 @@ function Nav({
     menuOpen,
     activeId,
     onNavigate,
+    onCloseMenu,
 }: {
     menuOpen: boolean;
     activeId: string;
     onNavigate: (id: string) => void;
+    onCloseMenu?: () => void;
 }) {
     const navRef = useRef<HTMLElement>(null);
     const itemRefs = useRef<(HTMLAnchorElement | null)[]>([]);
@@ -584,8 +538,10 @@ function Nav({
                         key={label}
                         href={href}
                         {...linkProps(external)}
-                        aria-label={label}
-                        className="transition hover:text-emerald-400"
+                        onClick={onCloseMenu}
+                        aria-label={external ? `${label} profile` : `Email ${label}`}
+                        title={label}
+                        className="grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-slate-700/50 bg-slate-800/50 text-slate-300 transition hover:-translate-y-0.5 hover:border-emerald-400/50 hover:text-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
                     >
                         {icon}
                     </a>
@@ -596,7 +552,7 @@ function Nav({
 }
 
 /* ==========================================================================
-   8. HEADER  (logo, nav, social icons, mobile menu button)
+   7. HEADER  (logo, nav, social icons, mobile menu button)
    ========================================================================== */
 
 function Header({
@@ -651,18 +607,23 @@ function Header({
             </a>
 
             {/* Navigation */}
-            <Nav menuOpen={menuOpen} activeId={activeId} onNavigate={onNavigate} />
+            <Nav
+                menuOpen={menuOpen}
+                activeId={activeId}
+                onNavigate={onNavigate}
+                onCloseMenu={() => setMenuOpen(false)}
+            />
 
             {/* Social icons: top right (desktop only) */}
-            <div className="hidden items-center justify-self-end gap-5 text-slate-300 lg:flex xl:gap-7">
+            <div className="hidden items-center justify-self-end gap-1.5 text-slate-300 lg:flex xl:gap-2.5">
                 {socialLinks.map(({ label, href, icon, external }) => (
                     <a
                         key={label}
                         href={href}
                         {...linkProps(external)}
-                        aria-label={label}
+                        aria-label={external ? `${label} profile` : `Email ${label}`}
                         title={label}
-                        className="transition duration-300 hover:-translate-y-0.5 hover:text-emerald-400"
+                        className="relative z-[70] grid h-10 w-10 cursor-pointer place-items-center rounded-full transition duration-300 hover:-translate-y-0.5 hover:bg-emerald-400/10 hover:text-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
                     >
                         {icon}
                     </a>
@@ -698,7 +659,7 @@ function Header({
 }
 
 /* ==========================================================================
-   9. HERO SECTION  (with parallax on scroll)
+   8. HERO SECTION  (with parallax on scroll)
    ========================================================================== */
 
 function Hero() {
@@ -789,15 +750,20 @@ function Hero() {
                 </div>
             </div>
 
-            {/* ---------- Right: robot (drifts down and shrinks slightly on scroll) ---------- */}
+            {/* ---------- Right: BRAC lanyard ID badge (drifts down and shrinks slightly on scroll;
+                 lifted on desktop so the card's bottom edge aligns with the hero buttons) ---------- */}
             <div
-                className="relative mx-auto flex w-full max-w-[500px] items-center justify-center will-change-transform lg:max-w-none"
+                className="pointer-events-none relative z-[60] mx-auto flex w-full max-w-[500px] items-start justify-center will-change-transform lg:max-w-none lg:[--idlift:101px] xl:[--idlift:120px]"
                 style={{
                     transform:
-                        "translate3d(0, calc(var(--scroll, 0) * 0.12px), 0) scale(max(0.8, calc(1 - var(--scroll, 0) / 3500)))",
+                        "translate3d(0, calc(var(--scroll, 0) * 0.12px - var(--idlift, 0px)), 0) scale(max(0.8, calc(1 - var(--scroll, 0) / 3500)))",
                 }}
             >
-                <Robot />
+                <InteractiveIdCard
+                    name="Sheikh Hamim Islam Raju"
+                    role="Full-Stack Developer"
+                    photo="/my_picture.png"
+                />
             </div>
 
             {/* Scroll cue (desktop): fades out as soon as you start scrolling */}
@@ -818,7 +784,7 @@ function Hero() {
 }
 
 /* ==========================================================================
-   10. PAGE  (background + section order)
+   9. PAGE  (background + section order)
    ========================================================================== */
 
 export default function Home() {
