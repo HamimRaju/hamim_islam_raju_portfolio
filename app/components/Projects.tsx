@@ -9,7 +9,7 @@ import type { MouseEvent } from "react";
 
 type Category = "All" | "Full-Stack" | "Frontend";
 
-type Project = {
+export type Project = {
   id: string | number;
   title: string;
   description: string;
@@ -469,38 +469,14 @@ function ViewMoreButton({
    8. PROJECTS SECTION  (background + layout)
    ========================================================================== */
 
-export default function Projects() {
+export default function Projects({ initialProjects }: { initialProjects?: Project[] | null }) {
   const [activeFilter, setActiveFilter] = useState<Category>("All");
   const [showAll, setShowAll] = useState(false);
   const { ref, visible } = useInView<HTMLElement>();
 
-  /* Live projects from MongoDB (managed at /admin); falls back to the
-     hardcoded list above when the API is unreachable or empty. */
-  const [projectList, setProjectList] = useState<Project[]>(fallbackProjects);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/projects", { cache: "no-store" })
-      .then((res) => res.json())
-      .then((data) => {
-        if (cancelled || !Array.isArray(data) || data.length === 0) return;
-        setProjectList(
-          data.map((p: Record<string, unknown>, i: number): Project => ({
-            id: (p._id as string) || i,
-            title: String(p.title || ""),
-            description: String(p.description || ""),
-            category: ((p.category as string) || "Full-Stack") as Project["category"],
-            technologies: Array.isArray(p.technologies) ? (p.technologies as string[]) : [],
-            image: String(p.imageUrl || p.image || ""),
-            liveUrl: String(p.liveUrl || ""),
-            githubUrl: String(p.githubUrl || ""),
-            featured: !!p.featured,
-          }))
-        );
-      })
-      .catch(() => { /* keep fallbackProjects */ });
-    return () => { cancelled = true; };
-  }, []);
+  /* Projects arrive server-side from MongoDB (cached, managed at /admin) —
+     no client fetch, so no loading flash. Fallback list only if DB empty. */
+  const projectList: Project[] = initialProjects && initialProjects.length ? initialProjects : fallbackProjects;
 
   const filteredProjects = projectList.filter(
     (project) => activeFilter === "All" || project.category === activeFilter

@@ -16,6 +16,16 @@ function createAuth(db: Awaited<ReturnType<typeof getDb>>) {
     database: mongodbAdapter(db),
     secret: process.env.BETTER_AUTH_SECRET,
     baseURL: process.env.BETTER_AUTH_URL,
+    /* BETTER_AUTH_URL points at production (Vercel), so without this the
+       browser Origin http://localhost:3000 is rejected ("Invalid origin")
+       when running locally. Trust localhost + the configured URL (and any
+       BETTER_AUTH_TRUSTED_ORIGINS entries) so local and prod both work. */
+    trustedOrigins: [
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+      ...(process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL] : []),
+      ...(process.env.BETTER_AUTH_TRUSTED_ORIGINS?.split(",").map((s) => s.trim()).filter(Boolean) ?? []),
+    ],
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { randomUUID } from "crypto";
 import { cloudinary } from "@/lib/cloudinary";
 import { getDb } from "@/lib/mongodb";
@@ -74,6 +75,7 @@ export async function POST(request: Request) {
         },
         { upsert: true }
       );
+      revalidateTag("site-content", { expire: 0 });
     }
 
     return NextResponse.json(

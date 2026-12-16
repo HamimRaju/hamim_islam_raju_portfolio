@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/admin";
@@ -43,6 +44,7 @@ export async function PUT(request: Request, { params }: Params) {
     .collection("projects")
     .findOneAndUpdate({ _id: oid }, { $set: toProjectDoc(body) }, { returnDocument: "after" });
   if (!result) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  revalidateTag("projects", { expire: 0 });
   return NextResponse.json(serializeProject(result));
 }
 
@@ -59,5 +61,6 @@ export async function DELETE(_request: Request, { params }: Params) {
   if (result.deletedCount === 0) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
+  revalidateTag("projects", { expire: 0 });
   return NextResponse.json({ ok: true });
 }

@@ -359,80 +359,11 @@ function RevealChars({
    1. DATA  (edit text, tags and stats here)
    ========================================================================== */
 
-// Technology badges that orbit around the profile picture.
-// They are spaced evenly around the circle automatically.
-const technologies = [
-  { label: "JS", color: "text-blue-300", shape: "square" },
-  { label: "Java", color: "text-blue-400", shape: "circle" },
-  { label: "python", color: "text-cyan-400", shape: "circle" },
-  { label: "DSA", color: "text-cyan-400", shape: "circle" },
-  { label: "TS", color: "text-cyan-400", shape: "circle" },
-  { label: "Nextjs", color: "text-cyan-400", shape: "circle" },
-  { label: "figma", color: "text-emerald-400", shape: "circle" },
-  { label: "db", color: "text-emerald-400", shape: "circle" },
-];
+import { defaultContent } from "@/lib/content";
+import type { AboutStat, OrbitTech, SiteContent } from "@/lib/content";
 
-// Distance of the badges from the center, as a % of the container (max ~44)
+// Content is managed at /admin -> Site Content -> About (defaults in lib/content.ts).
 const ORBIT_RADIUS = 44;
-
-// Heading, name and biography text
-const heading = "Engineering Digital Experiences";
-const fullName = "Sheikh Hamim Islam Raju";
-const biography =`I build scalable, modern applications with a strong focus on clean architecture, delightful UX, 
-and performance. My toolkit spans React, Next.js, Node.js, and RESTful APIs — bringing ideas to life from concept to production with robust services 
-and seamless user experiences.`;
-
-// The three stats under the biography.
-// `from` = how each one animates in (see the list of styles above).
-const stats: { label: string; value: string; from: RevealFrom }[] = [
-  { label: "Experience", value: "1 year +", from: "skewLeft" },
-  { label: "Specialty", value: "Full Stack", from: "pop" },
-  { label: "Focus", value: "Development", from: "skewRight" },
-];
-
-// Service cards at the bottom of the section.
-// `color` must be "emerald" or "cyan" (see `accents` below).
-// `from` = how each card animates in.
-const services: {
-  number: string;
-  title: string;
-  description: string;
-  icon: string;
-  color: string;
-  tags: string[];
-  from: RevealFrom;
-}[] = [
-  {
-    number: "01",
-    title: "Full-Stack Web",
-    description:
-      "Building responsive, fast web platforms using React, Next.js, Node.js, and modern CSS frameworks with scalable architecture.",
-    icon: "code",
-    color: "emerald",
-    tags: ["React", "Next.js", "Node.js"],
-    from: "swing",
-  },
-  {
-    number: "02",
-    title: "UI/UX Craftsmanship",
-    description:
-      "Designing sleek, interactive dark-mode user interfaces focused on performance, accessibility, and micro-interactions.",
-    icon: "layers",
-    color: "cyan",
-    tags: ["Responsive UI", "Design Systems", "UX"],
-    from: "flip",
-  },
-  {
-    number: "03",
-    title: "Backend & Database",
-    description:
-      "Architecting secure REST and GraphQL APIs, database schemas, and reliable services for production-ready applications.",
-    icon: "server",
-    color: "emerald",
-    tags: ["REST APIs", "SQL", "Databases"],
-    from: "swingRight",
-  },
-];
 
 // How far each service card drifts while scrolling on desktop (in px).
 // Different values per card create a staggered parallax effect.
@@ -636,17 +567,17 @@ function ScrollRevealText({ text }: { text: string }) {
    5. SECTION HEADING  (label wipes in, words fly in, underline stretches)
    ========================================================================== */
 
-function SectionHeading() {
+function SectionHeading({ kicker, headingText }: { kicker: string; headingText: string }) {
   return (
     <div className="mb-14 text-center sm:mb-20">
       <Reveal from="wipe" duration={900}>
         <p className="mb-3 font-mono text-xs uppercase tracking-[0.35em] text-emerald-400 sm:text-sm">
-          A little about me
+          {kicker}
         </p>
       </Reveal>
 
       <h2 className="text-balance text-3xl font-extrabold leading-tight tracking-[-0.055em] sm:text-5xl lg:text-6xl xl:text-7xl">
-        <RevealWords text={heading} baseDelay={200} />
+        <RevealWords text={headingText} baseDelay={200} />
       </h2>
 
       <Reveal
@@ -664,7 +595,7 @@ function SectionHeading() {
    6. PROFILE + ORBITING TECHNOLOGIES  (rings and picture react to scroll)
    ========================================================================== */
 
-function TechOrbit() {
+function TechOrbit({ items }: { items: OrbitTech[] }) {
   return (
     // "group/orbit" lets the whole orbit pause when you hover over it
     <div className="group/orbit relative mx-auto aspect-square w-full max-w-[420px]">
@@ -691,7 +622,7 @@ function TechOrbit() {
         <div className="h-full w-full overflow-hidden rounded-full border-4 border-[#07111c] bg-[#111c30]">
           <img
             src="/my_picture.png"
-            alt="Sheikh Hamim Islam Raju"
+            alt="Profile portrait"
             className="h-full w-full object-cover object-center"
           />
         </div>
@@ -699,9 +630,9 @@ function TechOrbit() {
 
       {/* Rotating layer: carries every badge around the picture */}
       <div className="absolute inset-0 z-20 animate-orbit group-hover/orbit:[animation-play-state:paused]">
-        {technologies.map((tech, index) => {
+        {items.map((tech, index) => {
           // Evenly spaced angle, starting from the top
-          const angle = (((360 / technologies.length) * index - 90) * Math.PI) / 180;
+          const angle = (((360 / items.length) * index - 90) * Math.PI) / 180;
           const left = (50 + ORBIT_RADIUS * Math.cos(angle)).toFixed(2);
           const top = (50 + ORBIT_RADIUS * Math.sin(angle)).toFixed(2);
 
@@ -737,10 +668,10 @@ function TechOrbit() {
    7. STATS STRIP  (all three stats: Experience, Specialty, Focus)
    ========================================================================== */
 
-function StatsStrip() {
+function StatsStrip({ items }: { items: (AboutStat & { from: RevealFrom })[] }) {
   return (
     <div className="mt-9 grid grid-cols-3 divide-x divide-slate-700/50 overflow-hidden rounded-2xl border border-slate-700/40 bg-[#101827]/85 backdrop-blur">
-      {stats.map((stat, index) => (
+      {items.map((stat, index) => (
         <Reveal
           key={stat.label}
           from={stat.from}
@@ -767,7 +698,7 @@ function StatsStrip() {
    8. BIOGRAPHY  (each part has its own animation style)
    ========================================================================== */
 
-function Biography() {
+function Biography({ fullName: name, subtitle, biography: bio, stats: statItems }: { fullName: string; subtitle: string; biography: string; stats: (AboutStat & { from: RevealFrom })[] }) {
   return (
     <div>
       {/* Small label: wiped in */}
@@ -779,23 +710,23 @@ function Biography() {
 
       {/* Name: letters rain down one by one */}
       <h3 className="mb-4 text-3xl font-extrabold leading-tight tracking-[-0.055em] text-cyan-400 sm:text-4xl lg:text-5xl">
-        <RevealChars text={fullName} baseDelay={150} />
+        <RevealChars text={name} baseDelay={150} />
       </h3>
 
       {/* Title with blinking cursor: skews in from the right */}
       <Reveal from="skewRight" distance={200} duration={1100} delay={250}>
         <p className="mb-6 font-mono text-lg font-bold tracking-wide text-white sm:text-xl">
-          CSE Undergraduate at BRAC University | Full-Stack Developer<span className="animate-pulse text-cyan-400">|</span>
+          {subtitle}<span className="animate-pulse text-cyan-400">|</span>
         </p>
       </Reveal>
 
       {/* Description: uncovered like a curtain, words light up as you scroll */}
       <Reveal from="curtain" distance={120} duration={1300} delay={350}>
-        <ScrollRevealText text={biography} />
+        <ScrollRevealText text={bio} />
       </Reveal>
 
       {/* Stats */}
-      <StatsStrip />
+      <StatsStrip items={statItems} />
 
       {/* Action buttons: skew in from each side (side by side, also on mobile) */}
       <div className="mt-8 flex w-full flex-nowrap items-center gap-3 sm:w-auto sm:gap-4">
@@ -848,7 +779,7 @@ function ServiceCard({
   service,
   index,
 }: {
-  service: (typeof services)[number];
+  service: SiteContent["about"]["services"][number] & { from: RevealFrom };
   index: number;
 }) {
   const accent = accents[service.color as keyof typeof accents];
@@ -958,7 +889,9 @@ function ServiceCard({
    10. ABOUT SECTION  (background + layout)
    ========================================================================== */
 
-export default function About() {
+export default function About({ content = defaultContent.about }: { content?: SiteContent["about"] }) {
+  const serviceList = content.services.map((s, i) => ({ ...s, from: (["swing", "flip", "swingRight"] as RevealFrom[])[i % 3] }));
+  const statList = content.stats.map((s, i) => ({ ...s, from: (["skewLeft", "pop", "skewRight"] as RevealFrom[])[i % 3] }));
   // `--p` on the section = how far you have scrolled through it
   const sectionRef = useScrollProgress<HTMLElement>("through");
 
@@ -989,7 +922,7 @@ export default function About() {
 
       <div className="mx-auto max-w-[1400px]">
         {/* Heading */}
-        <SectionHeading />
+        <SectionHeading kicker={content.kicker} headingText={content.heading} />
 
         {/* Profile (left) + biography (right) */}
         <div className="grid items-center gap-14 lg:grid-cols-[0.85fr_1.35fr] lg:gap-16 xl:gap-24">
@@ -1008,11 +941,11 @@ export default function About() {
                 transform: "translate3d(0, calc((var(--p, 0.5) - 0.5) * -50px), 0)",
               }}
             >
-              <TechOrbit />
+              <TechOrbit items={content.technologies} />
             </div>
           </Reveal>
 
-          <Biography />
+          <Biography fullName={content.fullName} subtitle={content.subtitle} biography={content.biography} stats={statList} />
         </div>
 
         {/* Service cards */}
@@ -1020,7 +953,7 @@ export default function About() {
           ref={gridRef}
           className="mt-16 grid gap-5 sm:mt-24 md:grid-cols-2 lg:grid-cols-3 lg:gap-7"
         >
-          {services.map((service, index) => (
+          {serviceList.map((service, index) => (
             <ServiceCard key={service.number} service={service} index={index} />
           ))}
         </div>

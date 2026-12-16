@@ -21,32 +21,21 @@ import {
 } from "lucide-react";
 
 /* ==========================================================================
-   1. DATA  (add, remove or reorder skills here)
-   --------------------------------------------------------------------------
-   name : label shown on the tile
-   icon : any lucide-react icon
-   rgb  : accent color as "r,g,b" (used for the glow, border and icon)
+   1. DATA  (managed at /admin → Site Content → Skills; defaults below are
+   the built-in fallback from lib/content.ts)
+   icon key → lucide-react component, rgb = accent color as "r,g,b"
    ========================================================================== */
 
-const skills = [
-  { name: "HTML", icon: Code2, rgb: "244,114,82" },
-  { name: "CSS", icon: Brush, rgb: "167,139,250" },
-  { name: "JavaScript", icon: Braces, rgb: "250,204,21" },
-  { name: "TypeScript", icon: FileCode2, rgb: "59,130,246" },
-  { name: "React", icon: Atom, rgb: "34,211,238" },
+import { defaultContent } from "@/lib/content";
+import type { SiteContent } from "@/lib/content";
 
-  { name: "Next.js", icon: Triangle, rgb: "226,232,240" },
-  { name: "Tailwind CSS", icon: Wind, rgb: "45,212,191" },
-  { name: "HeroUI", icon: Zap, rgb: "217,70,239" },
-  { name: "Better Auth", icon: ShieldCheck, rgb: "129,140,248" },
-  { name: "MongoDB", icon: Database, rgb: "52,211,153" },
+const SKILL_ICONS: Record<string, typeof Code2> = {
+  code: Code2, brush: Brush, braces: Braces, filecode: FileCode2, atom: Atom,
+  triangle: Triangle, wind: Wind, zap: Zap, shield: ShieldCheck, database: Database,
+  coffee: Coffee, terminal: Terminal, palette: Palette, git: GitBranch, laptop: Laptop,
+};
 
-  { name: "Java", icon: Coffee, rgb: "248,113,113" },
-  { name: "Python", icon: Terminal, rgb: "56,189,248" },
-  { name: "Figma", icon: Palette, rgb: "244,63,94" },
-  { name: "Git / GitHub", icon: GitBranch, rgb: "251,146,60" },
-  { name: "VS Code", icon: Laptop, rgb: "96,165,250" },
-];
+type ResolvedSkill = { name: string; icon: typeof Code2; rgb: string };
 
 // Cut-corner (angular) shape used by the card layers
 const CUT = "14px";
@@ -88,7 +77,7 @@ function useInView<T extends HTMLElement>(threshold = 0.1) {
    3. SECTION HEADING
    ========================================================================== */
 
-function SectionHeading({ visible }: { visible: boolean }) {
+function SectionHeading({ visible, kicker, title, subtitle }: { visible: boolean; kicker: string; title: string; subtitle: string }) {
   return (
     <header
       className={`mb-12 text-center transition-all duration-700 sm:mb-16 ${
@@ -96,18 +85,17 @@ function SectionHeading({ visible }: { visible: boolean }) {
       }`}
     >
       <p className="mb-4 font-mono text-xs font-bold tracking-[0.3em] text-emerald-400 sm:text-sm">
-        TECH STACK
+        {kicker}
       </p>
 
       <h2 className="text-4xl font-extrabold leading-tight tracking-[-0.055em] sm:text-5xl lg:text-6xl">
-        Skills &amp; Tools
+        {title}
       </h2>
 
       <div className="mx-auto mt-6 h-1 w-20 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 shadow-[0_0_18px_rgba(0,220,190,0.4)]" />
 
       <p className="mx-auto mt-5 max-w-xl text-sm leading-7 text-slate-400 sm:text-base">
-        The languages, frameworks, and tools I use to design, build, and ship
-        full-stack applications.
+        {subtitle}
       </p>
     </header>
   );
@@ -122,7 +110,7 @@ function SkillCard({
   index,
   visible,
 }: {
-  skill: (typeof skills)[number];
+  skill: ResolvedSkill;
   index: number;
   visible: boolean;
 }) {
@@ -243,8 +231,13 @@ function SkillCard({
    5. SKILLS SECTION  (background + layout)
    ========================================================================== */
 
-export default function Skills() {
+export default function Skills({ content = defaultContent.skills }: { content?: SiteContent["skills"] }) {
   const { ref, visible } = useInView<HTMLElement>();
+  const skills: ResolvedSkill[] = content.items.map((s) => ({
+    name: s.name,
+    rgb: s.rgb,
+    icon: SKILL_ICONS[s.icon] ?? Code2,
+  }));
 
   return (
     <section
@@ -264,7 +257,7 @@ export default function Skills() {
       </div>
 
       <div className="mx-auto max-w-5xl">
-        <SectionHeading visible={visible} />
+        <SectionHeading visible={visible} kicker={content.kicker} title={content.title} subtitle={content.subtitle} />
 
         {/* Skills grid: 3 columns on phones, 5 on larger screens */}
         <div className="grid grid-cols-3 gap-3.5 sm:grid-cols-5 sm:gap-5 lg:gap-7">

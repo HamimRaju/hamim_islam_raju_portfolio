@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { getDb } from "@/lib/mongodb";
 import { requireAdmin } from "@/lib/admin";
 import {
@@ -40,5 +41,6 @@ export async function POST(request: Request) {
   const doc = toProjectDoc(body, new Date());
   const db = await getDb();
   const result = await db.collection("projects").insertOne(doc as never);
+  revalidateTag("projects", { expire: 0 });
   return NextResponse.json({ ...doc, _id: String(result.insertedId) }, { status: 201 });
 }

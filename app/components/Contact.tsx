@@ -17,10 +17,8 @@ import {
    1. DATA  (edit your contact details here)
    ========================================================================== */
 
-const contact = {
-  email: "rajumcsk@gmail.com",
-  location: "Badda, Dhaka, Bangladesh",
-};
+import { defaultContent } from "@/lib/content";
+import type { SiteContent, SocialLink } from "@/lib/content";
 
 const MESSAGE_LIMIT = 500;
 
@@ -52,19 +50,12 @@ function FacebookIcon() {
   );
 }
 
-const socials = [
-  { label: "GitHub", href: "https://github.com/HamimRaju", icon: <GithubIcon /> },
-  {
-    label: "LinkedIn",
-    href: "https://www.linkedin.com/in/sheikh-hamim-islam-raju-506a1b270/?isSelfProfile=true",
-    icon: <LinkedInIcon />,
-  },
-  {
-    label: "Facebook",
-    href: "https://www.facebook.com/hamim.islam.raju.2025/",
-    icon: <FacebookIcon />,
-  },
-];
+const socialIcons: Record<SocialLink["icon"], ReactNode> = {
+  github: <GithubIcon />,
+  linkedin: <LinkedInIcon />,
+  facebook: <FacebookIcon />,
+  mail: <Mail size={20} />,
+};
 
 /* ==========================================================================
    3. HOOKS
@@ -100,7 +91,7 @@ function useInView<T extends HTMLElement>(threshold = 0.1) {
    4. SECTION HEADING
    ========================================================================== */
 
-function SectionHeading({ visible }: { visible: boolean }) {
+function SectionHeading({ visible, content }: { visible: boolean; content: SiteContent["contact"] }) {
   return (
     <header
       className={`mx-auto mb-12 max-w-2xl text-center transition-all duration-700 sm:mb-16 ${
@@ -108,20 +99,20 @@ function SectionHeading({ visible }: { visible: boolean }) {
       }`}
     >
       <p className="mb-4 font-mono text-xs font-bold tracking-[0.3em] text-emerald-400 sm:text-sm">
-        CONTACT
+        {content.kicker}
       </p>
 
       <h2 className="text-4xl font-extrabold leading-tight tracking-[-0.055em] sm:text-5xl lg:text-6xl">
-        Get In{" "}
+        {content.titleA}{" "}
         <span className="bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">
-          Touch
+          {content.titleB}
         </span>
       </h2>
 
       <div className="mx-auto mt-6 h-1 w-20 rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 shadow-[0_0_18px_rgba(0,220,190,0.4)]" />
 
       <p className="mt-5 text-sm leading-7 text-slate-400 sm:text-base">
-        Have a project in mind or want to collaborate? Feel free to reach out!
+        {content.subtitle}
       </p>
     </header>
   );
@@ -173,12 +164,12 @@ function InfoCard({
   );
 }
 
-function EmailCard() {
+function EmailCard({ email }: { email: string }) {
   const [copied, setCopied] = useState(false);
 
   async function copyEmail() {
     try {
-      await navigator.clipboard.writeText(contact.email);
+      await navigator.clipboard.writeText(email);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -202,8 +193,8 @@ function EmailCard() {
         </button>
       }
     >
-      <a href={`mailto:${contact.email}`} className="transition hover:text-emerald-300">
-        {contact.email}
+      <a href={`mailto:${email}`} className="transition hover:text-emerald-300">
+        {email}
       </a>
     </InfoCard>
   );
@@ -246,7 +237,7 @@ function Field({
 
 type Status = "idle" | "sending" | "sent";
 
-function ContactForm() {
+function ContactForm({ content }: { content: SiteContent["contact"] }) {
   const [formData, setFormData] = useState({ name: "", email: "", message: "" });
   const [status, setStatus] = useState<Status>("idle");
 
@@ -307,15 +298,15 @@ function ContactForm() {
 
         <div className="relative mb-6">
           <h3 className="text-xl font-bold tracking-tight text-white sm:text-2xl">
-            Send me a message
+            {content.formTitle}
           </h3>
           <p className="mt-1 text-sm text-slate-400">
-            Fill out the form and I&apos;ll get back to you.
+            {content.formSubtitle}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="relative space-y-5">
-          <Field label="Your Name" icon={<User size={18} />}>
+          <Field label={content.nameLabel} icon={<User size={18} />}>
             <input
               type="text"
               name="name"
@@ -324,11 +315,11 @@ function ContactForm() {
               required
               autoComplete="name"
               className={fieldClass}
-              placeholder="Sheikh Hamim"
+              placeholder={content.namePlaceholder}
             />
           </Field>
 
-          <Field label="Your Email" icon={<Mail size={18} />}>
+          <Field label={content.emailLabel} icon={<Mail size={18} />}>
             <input
               type="email"
               name="email"
@@ -337,11 +328,11 @@ function ContactForm() {
               required
               autoComplete="email"
               className={fieldClass}
-              placeholder="hamim@example.com"
+              placeholder={content.emailPlaceholder}
             />
           </Field>
 
-          <Field label="Your Message" icon={<MessageSquare size={18} />}>
+          <Field label={content.messageLabel} icon={<MessageSquare size={18} />}>
             <textarea
               name="message"
               value={formData.message}
@@ -350,7 +341,7 @@ function ContactForm() {
               rows={5}
               maxLength={MESSAGE_LIMIT}
               className={`${fieldClass} resize-none`}
-              placeholder="Write your message here..."
+              placeholder={content.messagePlaceholder}
             />
             <span className="mt-1.5 block text-right text-xs text-slate-500">
               {formData.message.length}/{MESSAGE_LIMIT}
@@ -372,7 +363,7 @@ function ContactForm() {
 
             {status === "idle" && (
               <>
-                <span className="relative">Send Message</span>
+                <span className="relative">{content.button}</span>
                 <Send
                   size={18}
                   className="relative transition-transform duration-300 group-hover/btn:-translate-y-0.5 group-hover/btn:translate-x-1"
@@ -423,7 +414,7 @@ const cutShape = {
     "polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px)",
 };
 
-function Footer() {
+function Footer({ content, socialLinks, site }: { content: SiteContent["contact"]; socialLinks: SocialLink[]; site: SiteContent["site"] }) {
   const { ref, visible } = useInView<HTMLElement>(0.1);
 
   // Current year: the server renders 2026, the browser then shows the real
@@ -463,8 +454,8 @@ function Footer() {
               href="#home"
               className="inline-block text-2xl font-extrabold tracking-[-1.5px] sm:text-[27px]"
             >
-              <span className="text-emerald-400">Hamim Islam </span>
-              Raju
+              <span className="text-emerald-400">{site.logoAccent}</span>
+              {site.logoMain}
               <span className="text-emerald-400">.</span>
             </a>
 
@@ -474,26 +465,17 @@ function Footer() {
             </p>
 
             <div className="mt-6 flex flex-wrap gap-3">
-              {socials.map(({ label, href, icon }) => (
+              {socialLinks.map(({ label, href, icon }) => (
                 <a
                   key={label}
                   href={href}
-                  target="_blank"
-                  rel="noreferrer"
+                  {...(href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {})}
                   aria-label={label}
                   className="grid h-12 w-12 place-items-center rounded-xl border border-slate-700/60 bg-slate-900/80 text-slate-300 transition-all duration-300 hover:-translate-y-1.5 hover:border-emerald-400/60 hover:bg-emerald-400/10 hover:text-emerald-400 hover:shadow-[0_10px_30px_rgba(0,214,160,0.25)]"
                 >
-                  {icon}
+                  {socialIcons[icon]}
                 </a>
               ))}
-
-              <a
-                href={`mailto:${contact.email}`}
-                aria-label="Email"
-                className="grid h-12 w-12 place-items-center rounded-xl border border-slate-700/60 bg-slate-900/80 text-slate-300 transition-all duration-300 hover:-translate-y-1.5 hover:border-emerald-400/60 hover:bg-emerald-400/10 hover:text-emerald-400 hover:shadow-[0_10px_30px_rgba(0,214,160,0.25)]"
-              >
-                <Mail size={20} />
-              </a>
             </div>
           </div>
 
@@ -553,20 +535,20 @@ function Footer() {
             <ul className="space-y-4 text-sm">
               <li>
                 <a
-                  href={`mailto:${contact.email}`}
+                  href={`mailto:${content.email}`}
                   className="group flex items-start gap-3 text-slate-400 transition-colors duration-300 hover:text-white"
                 >
                   <Mail
                     size={18}
                     className="mt-0.5 shrink-0 text-emerald-400 transition-transform duration-300 group-hover:scale-110"
                   />
-                  <span className="break-all">{contact.email}</span>
+                  <span className="break-all">{content.email}</span>
                 </a>
               </li>
 
               <li className="flex items-start gap-3 text-slate-400">
                 <MapPin size={18} className="mt-0.5 shrink-0 text-cyan-400" />
-                <span>{contact.location}</span>
+                <span>{content.location}</span>
               </li>
             </ul>
           </div>
@@ -575,7 +557,7 @@ function Footer() {
         {/* ---------- Bottom bar ---------- */}
         <div className="mt-12 flex flex-col items-center justify-between gap-5 border-t border-slate-800/80 pt-7 sm:flex-row">
           <p className="text-center text-sm text-slate-500 sm:text-left">
-            © {year} Sheikh Hamim Islam Raju. Built with{" "}
+            © {year} {`${site.logoAccent} ${site.logoMain}`.trim()}. Built with{" "}
             <span className="font-medium text-emerald-400">Next.js</span> &amp;{" "}
             <span className="font-medium text-cyan-400">Tailwind CSS</span>.
           </p>
@@ -600,7 +582,7 @@ function Footer() {
         aria-hidden="true"
         className="pointer-events-none mt-6 select-none whitespace-nowrap text-center text-[clamp(2rem,8vw,8rem)] font-black uppercase leading-[0.8] tracking-tighter text-transparent [-webkit-text-stroke:1px_rgba(34,211,238,0.35)] [mask-image:linear-gradient(to_bottom,black_30%,transparent_95%)] sm:mt-8"
       >
-        Hamim Raju
+        {`${site.logoAccent} ${site.logoMain}`.trim()}
       </div>
     </footer>
   );
@@ -610,7 +592,7 @@ function Footer() {
    9. CONTACT SECTION  (background + layout)
    ========================================================================== */
 
-function ContactSection() {
+function ContactSection({ content }: { content: SiteContent["contact"] }) {
   const { ref, visible } = useInView<HTMLElement>();
 
   return (
@@ -626,7 +608,7 @@ function ContactSection() {
       <div className="pointer-events-none absolute -right-24 bottom-1/4 -z-10 h-80 w-80 rounded-full bg-cyan-500/10 blur-[120px]" />
 
       <div className="mx-auto max-w-6xl">
-        <SectionHeading visible={visible} />
+        <SectionHeading visible={visible} content={content} />
 
         <div className="grid items-start gap-6 lg:grid-cols-[0.85fr_1.15fr] lg:gap-10">
           {/* Left: contact info */}
@@ -637,10 +619,10 @@ function ContactSection() {
                 : "translate-y-8 opacity-0 lg:-translate-x-10 lg:translate-y-0"
             }`}
           >
-            <EmailCard />
+            <EmailCard email={content.email} />
 
             <InfoCard icon={<MapPin size={24} />} label="Location" color="cyan">
-              {contact.location}
+              {content.location}
             </InfoCard>
 
             
@@ -654,7 +636,7 @@ function ContactSection() {
                 : "translate-y-8 opacity-0 lg:translate-x-10 lg:translate-y-0"
             }`}
           >
-            <ContactForm />
+            <ContactForm content={content} />
           </div>
         </div>
       </div>
@@ -666,11 +648,19 @@ function ContactSection() {
    10. EXPORT  (contact section + full-width footer)
    ========================================================================== */
 
-export default function Contact() {
+export default function Contact({
+  content = defaultContent.contact,
+  socialLinks = defaultContent.socials,
+  site = defaultContent.site,
+}: {
+  content?: SiteContent["contact"];
+  socialLinks?: SocialLink[];
+  site?: SiteContent["site"];
+}) {
   return (
     <>
-      <ContactSection />
-      <Footer />
+      <ContactSection content={content} />
+      <Footer content={content} socialLinks={socialLinks} site={site} />
     </>
   );
 }

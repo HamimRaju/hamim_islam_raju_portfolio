@@ -7,9 +7,12 @@ import type { MouseEvent } from "react";
    1. TYPES
    ========================================================================== */
 
+import { defaultContent } from "@/lib/content";
+import type { SiteContent } from "@/lib/content";
+
 type TimelineItem = {
   id: number;
-  type: "WORK EXPERIENCE" | "EDUCATION";
+  type: string;
   title: string;
   organization: string;
   date: string;
@@ -118,7 +121,7 @@ function Icon({
   name,
   className = "h-5 w-5",
 }: {
-  name: TimelineItem["icon"];
+  name: string;
   className?: string;
 }) {
   const props = {
@@ -281,7 +284,7 @@ function useTimelineProgress() {
    5. SECTION HEADING
    ========================================================================== */
 
-function SectionHeading({ visible }: { visible: boolean }) {
+function SectionHeading({ visible, content }: { visible: boolean; content: SiteContent["experience"] }) {
   return (
     <header
       className={`mb-16 text-center transition-all duration-700 sm:mb-20 lg:mb-24 ${
@@ -289,21 +292,20 @@ function SectionHeading({ visible }: { visible: boolean }) {
       }`}
     >
       <p className="mb-4 font-mono text-xs font-bold tracking-[0.3em] text-emerald-400 sm:text-sm">
-        MY JOURNEY
+        {content.kicker}
       </p>
 
       <h2 className="text-4xl font-extrabold leading-tight tracking-[-0.055em] sm:text-5xl md:text-6xl lg:text-[64px]">
-        Experience &amp;{" "}
+        {content.titleA}{" "}
         <span className="bg-linear-to-r from-violet-400 via-cyan-400 to-blue-500 bg-clip-text text-transparent">
-          Education
+          {content.titleB}
         </span>
       </h2>
 
       <div className="mx-auto mt-6 h-1 w-20 rounded-full bg-linear-to-r from-emerald-400 to-cyan-400 shadow-[0_0_18px_rgba(0,220,190,0.4)]" />
 
       <p className="mx-auto mt-5 max-w-xl text-sm leading-7 text-slate-400 sm:text-base">
-        The milestones, experiences, and knowledge shaping my journey as a
-        software developer.
+        {content.subtitle}
       </p>
     </header>
   );
@@ -578,8 +580,17 @@ function TimelineEntry({
    10. EXPERIENCE SECTION  (background + layout)
    ========================================================================== */
 
-export default function Experience() {
+export default function Experience({ content = defaultContent.experience }: { content?: SiteContent["experience"] }) {
   const { ref, visible } = useInView<HTMLElement>(0.06);
+  const items: TimelineItem[] = (content.items.length ? content.items : timelineItems).map((it, i) => ({
+    ...it,
+    id: i + 1,
+    color: (["emerald", "cyan", "violet"].includes(it.color) ? it.color : "emerald") as TimelineItem["color"],
+    icon: (["briefcase", "graduation", "award", "code"].includes(it.icon) ? it.icon : "briefcase") as TimelineItem["icon"],
+    description: it.description || undefined,
+    details: it.details?.length ? it.details : undefined,
+    technologies: it.technologies?.length ? it.technologies : undefined,
+  }));
   const { timelineRef, progress, activeCount } = useTimelineProgress();
 
   return (
@@ -596,14 +607,14 @@ export default function Experience() {
       <div className="pointer-events-none absolute -left-24 bottom-1/4 -z-10 h-72 w-72 rounded-full bg-emerald-500/10 blur-[110px]" />
 
       <div className="mx-auto max-w-7xl">
-        <SectionHeading visible={visible} />
+        <SectionHeading visible={visible} content={content} />
 
         {/* Timeline */}
         <div ref={timelineRef} className="relative">
           <TimelineTrack progress={progress} />
 
           <div className="space-y-10 sm:space-y-14 lg:space-y-16">
-            {timelineItems.map((item, index) => (
+            {items.map((item, index) => (
               <TimelineEntry
                 key={item.id}
                 item={item}
@@ -622,9 +633,9 @@ export default function Experience() {
           }`}
         >
           <p className="text-sm text-slate-500">
-            Always learning. Always building.{" "}
+            {content.footer}{" "}
             <span className="font-medium text-emerald-400">
-              Always moving forward.
+              {content.footerAccent}
             </span>
           </p>
         </footer>
