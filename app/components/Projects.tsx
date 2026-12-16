@@ -10,7 +10,7 @@ import type { MouseEvent } from "react";
 type Category = "All" | "Full-Stack" | "Frontend";
 
 type Project = {
-  id: number;
+  id: string | number;
   title: string;
   description: string;
   category: Exclude<Category, "All">;
@@ -30,7 +30,9 @@ const filters: Category[] = ["All", "Full-Stack", "Frontend"];
 // How many cards show before "View More Projects" is clicked
 const INITIAL_COUNT = 3;
 
-const projects: Project[] = [
+/* Fallback shown until /api/projects (MongoDB, managed at /admin) loads,
+   and kept if the database is unreachable. */
+const fallbackProjects: Project[] = [
 {
     id: 1,
     title: "Bazar-Dor",
@@ -223,9 +225,11 @@ function SectionHeading({ visible }: { visible: boolean }) {
 function FilterTabs({
   active,
   onChange,
+  projects,
 }: {
   active: Category;
   onChange: (filter: Category) => void;
+  projects: Project[];
 }) {
   return (
     <div
@@ -470,7 +474,35 @@ export default function Projects() {
   const [showAll, setShowAll] = useState(false);
   const { ref, visible } = useInView<HTMLElement>();
 
-  const filteredProjects = projects.filter(
+  /* Live projects from MongoDB (managed at /admin); falls back to the
+     hardcoded list above when the API is unreachable or empty. */
+  const [projectList, setProjectList] = useState<Project[]>(fallbackProjects);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/projects", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled || !Array.isArray(data) || data.length === 0) return;
+        setProjectList(
+          data.map((p: Record<string, unknown>, i: number): Project => ({
+            id: (p._id as string) || i,
+            title: String(p.title || ""),
+            description: String(p.description || ""),
+            category: ((p.category as string) || "Full-Stack") as Project["category"],
+            technologies: Array.isArray(p.technologies) ? (p.technologies as string[]) : [],
+            image: String(p.imageUrl || p.image || ""),
+            liveUrl: String(p.liveUrl || ""),
+            githubUrl: String(p.githubUrl || ""),
+            featured: !!p.featured,
+          }))
+        );
+      })
+      .catch(() => { /* keep fallbackProjects */ });
+    return () => { cancelled = true; };
+  }, []);
+
+  const filteredProjects = projectList.filter(
     (project) => activeFilter === "All" || project.category === activeFilter
   );
 
@@ -500,7 +532,7 @@ export default function Projects() {
         {/* Heading + filters */}
         <div className="mb-10 flex flex-col gap-7 sm:mb-14 lg:flex-row lg:items-end lg:justify-between">
           <SectionHeading visible={visible} />
-          <FilterTabs active={activeFilter} onChange={changeFilter} />
+          <FilterTabs active={activeFilter} onChange={changeFilter} projects={projectList} />
         </div>
 
         {/* Project cards (key on filter so cards re-animate when it changes) */}

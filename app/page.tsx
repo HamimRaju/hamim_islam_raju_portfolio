@@ -665,6 +665,20 @@ function Header({
 function Hero() {
     const typedRole = useTypewriter(roles);
 
+    // Resume managed at /admin (MongoDB siteSettings -> Cloudinary);
+    // falls back to the static /resume.pdf until/unless that loads.
+    const [resumeUrl, setResumeUrl] = useState("/resume.pdf");
+    useEffect(() => {
+        let cancelled = false;
+        fetch("/api/settings", { cache: "no-store" })
+            .then((res) => res.json())
+            .then((data) => {
+                if (!cancelled && data?.resumeUrl) setResumeUrl(data.resumeUrl);
+            })
+            .catch(() => { /* keep /resume.pdf */ });
+        return () => { cancelled = true; };
+    }, []);
+
     return (
         <section className="relative mx-auto grid min-h-0 w-full max-w-[1800px] grid-cols-1 items-center gap-10 px-4 pb-12 pt-10 sm:px-10 sm:pb-16 sm:pt-12 lg:min-h-[calc(100svh-100px)] lg:grid-cols-[1.15fr_0.85fr] lg:gap-6 lg:px-[3.8%] lg:pb-20 lg:pt-10">
             {/* Parallax glow orbs (move at different speeds while scrolling) */}
@@ -724,7 +738,7 @@ function Hero() {
                         </a>
 
                         <a
-                            href="/resume.pdf"
+                            href={resumeUrl}
                             download="Sheikh-Hamim-Islam-Raju-Resume.pdf"
                             className="group inline-flex min-h-[50px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-white px-4 text-sm font-bold text-slate-900 transition duration-300 hover:-translate-y-1 hover:bg-emerald-50 hover:shadow-[0_8px_30px_rgba(255,255,255,0.18)] sm:min-h-[58px] sm:flex-none sm:px-8 sm:text-base"
                         >
