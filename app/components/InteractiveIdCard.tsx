@@ -802,11 +802,25 @@ function CardBack() {
         </CodeLine>
       </div>
 
-      {/* domain link, then status */}
-      <div className="mt-3.5 flex items-center justify-center rounded-full border border-cyan-400/30 bg-cyan-400/[0.07] px-3 py-1.5 font-mono text-[11px] font-semibold text-cyan-200">
+      {/* domain link, then status — a real anchor (opens GitHub in a new
+          tab). Pointer/key/click events are stopped from bubbling to the
+          card's drag/flip handlers, so clicking it never flips the card
+          or starts a drag; the rest of the card still drags/flips as before. */}
+      <a
+        href="https://github.com/HamimRaju"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="GitHub profile: github.com/HamimRaju (opens in a new tab)"
+        title="Open GitHub profile"
+        onPointerDown={(e) => e.stopPropagation()}
+        onPointerUp={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+        className="mt-3.5 flex cursor-pointer items-center justify-center rounded-full border border-cyan-400/30 bg-cyan-400/[0.07] px-3 py-1.5 font-mono text-[11px] font-semibold text-cyan-200 transition-colors hover:border-cyan-300/60 hover:bg-cyan-400/[0.16] hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/80"
+      >
         <Globe className="mr-1.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         github.com/HamimRaju
-      </div>
+      </a>
       <div className="mt-2.5 flex items-center justify-between gap-2">
         <OpenToWorkPill className="shrink-0" />
         <span className="font-mono text-[10px] tracking-[0.2em] text-slate-500">DEV-ID 2026</span>
