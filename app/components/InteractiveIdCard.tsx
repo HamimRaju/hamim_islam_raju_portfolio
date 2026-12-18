@@ -47,7 +47,40 @@ const STRAP_W = 44;
 const STRIP_GOLD = "#f3d999";
 const SILVER = "#DCDFE4";
 const NAVY_TEXT = "#0b2249";
-const ANCHOR = { x: STAGE_W / 2, y: 6 };
+
+/* ---------- Responsive stage layouts ----------
+   Desktop (two-column hero): the long ribbon reaches up behind the navbar.
+   Compact (stacked hero below lg — phones/tablets): the card sits BELOW the
+   hero text, so a 400px rope extending 190px above the layout box would
+   paint right over the buttons/socials. Instead the strap is short, barely
+   rises above the card, and the stage is narrower than the card is wide
+   plus a small swing margin — so the card renders at (near) natural size
+   instead of being scaled down with the 420px desktop stage. */
+type StageLayout = {
+  compact: boolean;
+  stageW: number;
+  ropeLen: number;
+  topExtend: number;
+  stageH: number;
+};
+
+const DESKTOP_LAYOUT: StageLayout = {
+  compact: false,
+  stageW: STAGE_W,
+  ropeLen: ROPE_LEN,
+  topExtend: TOP_EXTEND,
+  stageH: STAGE_H,
+};
+
+const COMPACT_LAYOUT: StageLayout = {
+  compact: true,
+  stageW: 360, // CARD_W (312) + ~24px swing margin per side
+  ropeLen: 172,
+  topExtend: 40, // fits inside the hero's 40px grid gap above the card
+  stageH: 6 + 172 - SLOT_CY + CARD_H + 32,
+};
+
+const anchorFor = (layout: StageLayout): Pt => ({ x: layout.stageW / 2, y: 6 });
 
 /* ---------- Small helpers ---------- */
 type Pt = { x: number; y: number };
@@ -205,7 +238,7 @@ function metalGradient(ctx: CanvasRenderingContext2D, a: Pt, b: Pt) {
    CANVAS PAINTING — the lanyard strap, silver crest bands, gold lettering,
    crimp clamp, eyelet loop and chrome split keyring.
    ========================================================================== */
-function drawLanyard(ctx: CanvasRenderingContext2D, nodes: Pt[]) {
+function drawLanyard(ctx: CanvasRenderingContext2D, nodes: Pt[], compact = false) {
   const sampled = sampleSpline(nodes);
   const cum = cumulativeLengths(sampled);
   const totalLen = cum[cum.length - 1];
@@ -305,10 +338,16 @@ function drawLanyard(ctx: CanvasRenderingContext2D, nodes: Pt[]) {
   // length), so when the badge is pulled and the strap stretches, the upper
   // BRAC logo stays put near the top instead of sliding down with the
   // stretch. The bottom band stays glued to the strap end, above the clamp.
-  const topBand = { d0: 155, d1: 183 };
+  // Compact straps are far too short for the fixed 155px offset: place the
+  // bands proportionally so both silver bands stay on the visible fabric.
+  const topBand = compact
+    ? { d0: 0.22 * drawnLen, d1: 0.42 * drawnLen }
+    : { d0: 155, d1: 183 };
   const bands = [
     topBand,
-    { d0: 0.915 * drawnLen, d1: 0.995 * drawnLen },
+    compact
+      ? { d0: 0.74 * drawnLen, d1: 0.96 * drawnLen }
+      : { d0: 0.915 * drawnLen, d1: 0.995 * drawnLen },
   ];
   for (const { d0, d1 } of bands) {
     for (let i = 0; i < pts.length - 1; i++) {
@@ -343,7 +382,7 @@ function drawLanyard(ctx: CanvasRenderingContext2D, nodes: Pt[]) {
     // crest + micro lettering remain as a fallback while the image loads
     const midD = (d0 + d1) / 2;
     const crest = pointAtArc(sampled, cum, midD);
-    const logoDrawn = drawBracLogo(ctx, crest.x, crest.y, crest.angle - Math.PI / 2, 28);
+    const logoDrawn = drawBracLogo(ctx, crest.x, crest.y, crest.angle - Math.PI / 2, Math.min(28, (d1 - d0) * 0.8));
     if (!logoDrawn) {
       drawCrest(ctx, crest.x, crest.y, crest.angle - Math.PI / 2, 9.5);
       ctx.fillStyle = NAVY_TEXT;
@@ -362,9 +401,11 @@ function drawLanyard(ctx: CanvasRenderingContext2D, nodes: Pt[]) {
   }
 
   /* ---- gold "BRAC UNIVERSITY" lettering along the blue strap ------------ */
-  // starts right after the fixed top band, ends before the bottom band
+  // starts right after the top band, ends before the bottom band. Skipped on
+  // the compact strap: 15 characters cannot fit legibly in the short gap.
+  if (!compact) {
   const blueFrom = topBand.d1 + 4;
-  const blueTo = 0.915 * drawnLen - 4;
+  const blueTo = bands[1].d0 - 4;
   const word = "BRAC UNIVERSITY";
   const step = (blueTo - blueFrom) / word.length;
   ctx.font = "800 8.5px Arial, sans-serif";
@@ -383,6 +424,7 @@ function drawLanyard(ctx: CanvasRenderingContext2D, nodes: Pt[]) {
     ctx.fillStyle = STRIP_GOLD;
     ctx.fillText(ch, 0, 0);
     ctx.restore();
+  }
   }
 
   /* ---- outline ---------------------------------------------------------- */
@@ -888,8 +930,12 @@ export default function InteractiveIdCard({
   } | null>(null);
 
   const [scale, setScale] = useState(1);
+  const [layout, setLayout] = useState<StageLayout>(DESKTOP_LAYOUT);
   const [flipped, setFlipped] = useState(false);
   const [draggingUi, setDraggingUi] = useState(false);
+  // Ref mirror of `layout` for the physics loop / pointer handlers, which
+  // are created once and must never read stale geometry.
+  const layoutRef = useRef<StageLayout>(DESKTOP_LAYOUT);
 
   /* Auto flip-back: while the back face is showing, start a timer that
      turns the card to the front after AUTO_FLIP_BACK_DELAY_MS. The cleanup
@@ -902,15 +948,49 @@ export default function InteractiveIdCard({
     return () => window.clearTimeout(timer);
   }, [flipped]);
 
-  /* Fit the fixed 420px-wide design stage into whatever column it lands in. */
+  /* Fit the design stage into whatever column it lands in, and pick the
+     desktop vs compact geometry. Compact applies below the hero's lg
+     breakpoint (where the badge stacks under the text instead of sitting
+     beside it under the navbar) — keyed off the viewport, not the column
+     width, so a wide tablet column doesn't resurrect the long ribbon. */
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    const fit = () => setScale(Math.min(1, wrap.clientWidth / STAGE_W));
+    const fit = () => {
+      const width = wrap.clientWidth;
+      const compact =
+        typeof window !== "undefined" ? window.innerWidth < 1024 : width < 480;
+      const next = compact ? COMPACT_LAYOUT : DESKTOP_LAYOUT;
+      const prev = layoutRef.current;
+      layoutRef.current = next;
+      setLayout(next);
+      setScale(Math.min(1, width / next.stageW));
+
+      // Geometry changed (breakpoint crossed): re-centre the rope under the
+      // new anchor and wake physics so the badge re-hangs at the new length
+      // instead of staying frozen at the old rest position.
+      const phys = physRef.current;
+      if (phys && (prev.stageW !== next.stageW || prev.ropeLen !== next.ropeLen)) {
+        const dx = anchorFor(next).x - anchorFor(prev).x;
+        for (const n of phys.nodes) {
+          n.x += dx;
+          n.px += dx;
+        }
+        phys.ropeLenCurrent = next.ropeLen;
+        phys.dragTarget = { x: anchorFor(next).x, y: anchorFor(next).y + next.ropeLen };
+        phys.smoothTarget = { ...phys.dragTarget };
+        phys.awake = true;
+        phys.drawn = false;
+      }
+    };
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(wrap);
-    return () => observer.disconnect();
+    window.addEventListener("resize", fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fit);
+    };
   }, []);
 
   /* Physics + painting loop. Runs only while the badge is awake. */
@@ -923,12 +1003,16 @@ export default function InteractiveIdCard({
     const hctx = hardwareCanvas.getContext("2d");
     if (!ctx || !hctx) return;
 
-    const segLen = ROPE_LEN / (ROPE_NODES - 1);
+    // Geometry comes from layoutRef (set by the fit effect above, which runs
+    // first) and is re-read every frame so a breakpoint-crossing resize can
+    // shorten/lengthen the strap without remounting the physics loop.
+    const startAnchor = anchorFor(layoutRef.current);
+    const segLen = layoutRef.current.ropeLen / (ROPE_NODES - 1);
     const nodes = Array.from({ length: ROPE_NODES }, (_, i) => ({
-      x: ANCHOR.x,
-      y: ANCHOR.y + i * segLen,
-      px: ANCHOR.x,
-      py: ANCHOR.y + i * segLen,
+      x: startAnchor.x,
+      y: startAnchor.y + i * segLen,
+      px: startAnchor.x,
+      py: startAnchor.y + i * segLen,
     }));
 
     const phys: PhysicsState = {
@@ -936,9 +1020,9 @@ export default function InteractiveIdCard({
       angle: 0,
       angleVel: 0,
       dragging: false,
-      ropeLenCurrent: ROPE_LEN,
-      dragTarget: { x: ANCHOR.x, y: ANCHOR.y + ROPE_LEN },
-      smoothTarget: { x: ANCHOR.x, y: ANCHOR.y + ROPE_LEN },
+      ropeLenCurrent: layoutRef.current.ropeLen,
+      dragTarget: { x: startAnchor.x, y: startAnchor.y + layoutRef.current.ropeLen },
+      smoothTarget: { x: startAnchor.x, y: startAnchor.y + layoutRef.current.ropeLen },
       pointerVel: { x: 0, y: 0 },
       awake: true,
       drawn: false,
@@ -978,15 +1062,18 @@ export default function InteractiveIdCard({
       const gravity = 0.3 * sdt * sdt;
       const damping = Math.pow(0.962, sdt);
 
+      const geo = layoutRef.current;
+      const anchor = anchorFor(geo);
+
       /* Elastic strap: while dragging far away the rope stretches out
          (up to 1.5x) and springs back to its natural length on release. */
       const targetLen = phys.dragging
         ? clamp(
-            Math.hypot(phys.dragTarget.x - ANCHOR.x, phys.dragTarget.y - ANCHOR.y),
-            ROPE_LEN,
-            ROPE_LEN * 1.5
+            Math.hypot(phys.dragTarget.x - anchor.x, phys.dragTarget.y - anchor.y),
+            geo.ropeLen,
+            geo.ropeLen * 1.5
           )
-        : ROPE_LEN;
+        : geo.ropeLen;
       const stretchRate = phys.dragging ? 0.05 : 0.09;
       phys.ropeLenCurrent +=
         (targetLen - phys.ropeLenCurrent) * (1 - Math.pow(1 - stretchRate, dtN));
@@ -1029,8 +1116,8 @@ export default function InteractiveIdCard({
         /* distance constraints against the strap's current (possibly
            stretched) length */
         for (let iter = 0; iter < 4; iter++) {
-          phys.nodes[0].x = ANCHOR.x;
-          phys.nodes[0].y = ANCHOR.y;
+          phys.nodes[0].x = anchor.x;
+          phys.nodes[0].y = anchor.y;
           for (let i = 0; i < ROPE_NODES - 1; i++) {
             const a = phys.nodes[i], b = phys.nodes[i + 1];
             const dx = b.x - a.x, dy = b.y - a.y;
@@ -1092,7 +1179,7 @@ export default function InteractiveIdCard({
       ctx.setTransform(dprNow, 0, 0, dprNow, 0, 0);
       ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
       ctx.translate(-CANVAS_LEFT, -CANVAS_TOP);
-      const hw = drawLanyard(ctx, phys.nodes);
+      const hw = drawLanyard(ctx, phys.nodes, layoutRef.current.compact);
       hctx.setTransform(dprNow, 0, 0, dprNow, 0, 0);
       hctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
       hctx.translate(-CANVAS_LEFT, -CANVAS_TOP);
@@ -1104,7 +1191,8 @@ export default function InteractiveIdCard({
          anywhere else would freeze it mid-swing where it was released. */
       if (!phys.dragging) {
         const end = pivot();
-        const distRest = Math.hypot(end.x - ANCHOR.x, end.y - (ANCHOR.y + ROPE_LEN));
+        const rest = anchorFor(layoutRef.current);
+        const distRest = Math.hypot(end.x - rest.x, end.y - (rest.y + layoutRef.current.ropeLen));
         let vel = Math.abs(phys.angleVel) * 40;
         for (const n of phys.nodes) vel += Math.hypot(n.x - n.px, n.y - n.py);
         if (distRest < 8 && Math.abs(phys.angle) < 0.03 && vel < 0.5) {
@@ -1125,19 +1213,23 @@ export default function InteractiveIdCard({
 
   /* Map a client point into stage (design) coordinates. */
   const toStage = (clientX: number, clientY: number): Pt => {
+    const geo = layoutRef.current;
+    const anchor = anchorFor(geo);
     const rect = stageRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0) return { x: ANCHOR.x, y: ANCHOR.y + ROPE_LEN };
-    const sx = STAGE_W / rect.width;
+    if (!rect || rect.width === 0) return { x: anchor.x, y: anchor.y + geo.ropeLen };
+    const sx = geo.stageW / rect.width;
     return { x: (clientX - rect.left) * sx, y: (clientY - rect.top) * sx };
   };
 
   /* Clamp the drag target to the strap's maximum stretched reach (1.5x). */
   const clampToRope = (p: Pt): Pt => {
-    const dx = p.x - ANCHOR.x, dy = p.y - ANCHOR.y;
+    const geo = layoutRef.current;
+    const anchor = anchorFor(geo);
+    const dx = p.x - anchor.x, dy = p.y - anchor.y;
     const dist = Math.hypot(dx, dy);
-    const max = ROPE_LEN * 1.5;
+    const max = geo.ropeLen * 1.5;
     if (dist <= max || dist === 0) return p;
-    return { x: ANCHOR.x + (dx / dist) * max, y: ANCHOR.y + (dy / dist) * max };
+    return { x: anchor.x + (dx / dist) * max, y: anchor.y + (dy / dist) * max };
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -1204,7 +1296,11 @@ export default function InteractiveIdCard({
     phys.awake = true;
   };
 
-  const endDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+  // `allowFlip` is false for pointercancel: on touch devices the browser
+  // cancels the pointer when it takes over the gesture for scrolling
+  // (compact layout uses touch-action: pan-y), and a scroll that started on
+  // the card must never be mistaken for a tap that flips it.
+  const endDrag = (e: ReactPointerEvent<HTMLDivElement>, allowFlip = true) => {
     const phys = physRef.current;
     const drag = dragRef.current;
     if (!phys || !drag) return;
@@ -1213,7 +1309,7 @@ export default function InteractiveIdCard({
     setDraggingUi(false);
     try { cardRef.current?.releasePointerCapture?.(e.pointerId); } catch { /* already released */ }
 
-    if (!drag.moved) {
+    if (!drag.moved && allowFlip) {
       /* stationary click / tap: flip the card in 3D */
       setFlipped((f) => !f);
       phys.angleVel += clamp(phys.pointerVel.x * 0.0025, -0.02, 0.02);
@@ -1237,18 +1333,18 @@ export default function InteractiveIdCard({
 
   return (
     /* Every wrapper is pointer-events-none so the (mostly transparent) stage —
-       which extends 190px above its layout box, over the navbar — can never
-       swallow clicks meant for the header. Only the card itself re-enables
-       pointer events below. */
+       which extends above its layout box (over the navbar on desktop) — can
+       never swallow clicks meant for the header. Only the card itself
+       re-enables pointer events below. */
     <div ref={wrapRef} className="pointer-events-none relative mx-auto w-full max-w-[420px] select-none">
-      <div className="pointer-events-none relative" style={{ height: (STAGE_H - TOP_EXTEND) * scale }}>
+      <div className="pointer-events-none relative" style={{ height: (layout.stageH - layout.topExtend) * scale }}>
         <div
           ref={stageRef}
           className="pointer-events-none absolute left-1/2"
           style={{
-            top: -TOP_EXTEND,
-            width: STAGE_W,
-            height: STAGE_H,
+            top: -layout.topExtend,
+            width: layout.stageW,
+            height: layout.stageH,
             transform: `translateX(-50%) scale(${scale})`,
             transformOrigin: "top center",
           }}
@@ -1271,8 +1367,8 @@ export default function InteractiveIdCard({
             title="Drag to swing · Click to flip (auto-flips back)"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
-            onPointerUp={endDrag}
-            onPointerCancel={endDrag}
+            onPointerUp={(e) => endDrag(e)}
+            onPointerCancel={(e) => endDrag(e, false)}
             onKeyDown={onKeyDown}
             className={`pointer-events-auto absolute left-0 top-0 z-10 rounded-[16px] outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#030710] ${
               draggingUi ? "cursor-grabbing" : "cursor-grab"
@@ -1282,7 +1378,10 @@ export default function InteractiveIdCard({
               height: CARD_H,
               transformOrigin: `${CARD_W / 2}px ${SLOT_CY}px`,
               perspective: "1300px",
-              touchAction: "none",
+              // Compact (touch): let vertical touchGestures scroll the page
+              // instead of trapping the scroll on the card; horizontal
+              // drags still swing the badge and taps still flip it.
+              touchAction: layout.compact ? "pan-y" : "none",
               willChange: "transform",
             }}
           >
@@ -1305,6 +1404,16 @@ export default function InteractiveIdCard({
           />
         </div>
       </div>
+
+      {/* Touch has no hover tooltip, so spell the gestures out on mobile */}
+      {layout.compact && (
+        <p
+          aria-hidden="true"
+          className="pointer-events-none mt-1 text-center font-mono text-[11px] tracking-[0.18em] text-slate-500"
+        >
+          DRAG TO SWING · TAP TO FLIP
+        </p>
+      )}
 
     </div>
   );

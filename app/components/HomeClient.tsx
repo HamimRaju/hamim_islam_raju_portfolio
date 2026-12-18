@@ -739,10 +739,14 @@ function Hero({ content, resumeUrl }: { content: SiteContent; resumeUrl: string 
             {/* ---------- Right: BRAC lanyard ID badge (drifts down and shrinks slightly on scroll;
                  lifted on desktop so the card's bottom edge aligns with the hero buttons) ---------- */}
             <div
-                className="pointer-events-none relative z-[60] mx-auto flex w-full max-w-[500px] items-start justify-center will-change-transform lg:max-w-none lg:[--idlift:101px] xl:[--idlift:120px]"
+                className="pointer-events-none relative z-[60] mx-auto flex w-full max-w-[500px] items-start justify-center will-change-transform [--iddrift:0.12] [--idminscale:0.8] max-lg:[--iddrift:0.03] max-lg:[--idminscale:1] lg:max-w-none lg:[--idlift:101px] xl:[--idlift:120px]"
                 style={{
+                    // On stacked (mobile/tablet) layouts the card starts below
+                    // the fold, so the scroll shrink would always pin it at
+                    // its 0.8 floor and the downward drift would leave a
+                    // large gap above it — both disabled there via the vars.
                     transform:
-                        "translate3d(0, calc(var(--scroll, 0) * 0.12px - var(--idlift, 0px)), 0) scale(max(0.8, calc(1 - var(--scroll, 0) / 3500)))",
+                        "translate3d(0, calc(var(--scroll, 0) * var(--iddrift, 0.12) * 1px - var(--idlift, 0px)), 0) scale(max(var(--idminscale, 0.8), calc(1 - var(--scroll, 0) / 3500)))",
                 }}
             >
                 <InteractiveIdCard
