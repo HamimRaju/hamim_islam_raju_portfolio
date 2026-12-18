@@ -7,6 +7,12 @@ import { Braces, Code2, Database, Globe, Terminal } from "lucide-react";
 /* ==========================================================================
    INTERACTIVE ID CARD  (BRAC University lanyard + physics developer badge)
 
+   - Starter animation: the first time the badge scrolls into view, a
+     scripted "ghost drop" pulls it down to a stretched bottom position,
+     lets go, and the strap elastically snaps/bounces there a few times
+     before settling — hinting that the badge is draggable. This bounce
+     is entrance-only; user drag-and-release keeps the original recovery.
+     One-shot; any pointer press cancels it; skipped for reduced motion.
    - Click-and-drag ONLY: hover / cursor movement never moves the badge.
    - A short stationary click (< 6px of pointer travel) flips the card 180°.
    - After AUTO_FLIP_BACK_DELAY_MS on the back face, the card flips itself
@@ -38,6 +44,15 @@ const CARD_H = 452;
 // back to the front. A manual click during this window flips it back sooner
 // and cancels the pending auto-flip.
 const AUTO_FLIP_BACK_DELAY_MS = 3000;
+// Starter animation timeline: the badge is pulled down to a stretched
+// bottom position, held a beat, then dropped — the strap snaps back past
+// natural length and the badge bounces there a few times before settling.
+// That entrance bounce is the ONLY place the underdamped strap spring is
+// used; user drag-and-release keeps the original exponential recovery.
+const INTRO_PULL_MS = 800;
+const INTRO_HOLD_MS = 1050; // release time (pull + short hold)
+const INTRO_BOUNCE_MS = 2400; // how long the elastic bounce window stays open after release
+const INTRO_DELAY_MS = 300; // let the page settle after scrolling into view
 const SLOT_CY = 17; // slot centre from the card's top edge (pivot point)
 const ROPE_NODES = 14;
 // Longer rope (reaches the navbar top) but a shorter drop to the card,
@@ -894,11 +909,20 @@ type PhysicsState = {
   angleVel: number;
   dragging: boolean;
   ropeLenCurrent: number; // live strap length: stretches while pulling far
+  ropeLenVel: number; // strap-length spring velocity (px/s) — only used by the intro bounce (below)
+  bounceUntil: number; // performance.now() deadline for the intro elastic-bounce window (0 = off)
   dragTarget: Pt;
   smoothTarget: Pt; // dragTarget smoothed over time: slow, heavy follow
   pointerVel: Pt;
   awake: boolean;
   drawn: boolean;
+  /* Starter animation (one-time "ghost drag" that hints the badge moves):
+     introActive drives the end node along a scripted pull-and-hold, then
+     releases it so the normal physics swings it back to rest. */
+  introActive: boolean;
+  introStart: number; // performance.now() when the pull began (0 = never)
+  introPlayed: boolean; // already shown (or cancelled) — never replay
+  introPrevGhost: Pt | null; // last frame's ghost target, for release velocity
 };
 
 export default function InteractiveIdCard({
@@ -977,6 +1001,9 @@ export default function InteractiveIdCard({
           n.px += dx;
         }
         phys.ropeLenCurrent = next.ropeLen;
+        phys.ropeLenVel = 0;
+        phys.bounceUntil = 0;
+        phys.introActive = false; // geometry changed mid-pull: abandon the intro
         phys.dragTarget = { x: anchorFor(next).x, y: anchorFor(next).y + next.ropeLen };
         phys.smoothTarget = { ...phys.dragTarget };
         phys.awake = true;
@@ -1021,11 +1048,17 @@ export default function InteractiveIdCard({
       angleVel: 0,
       dragging: false,
       ropeLenCurrent: layoutRef.current.ropeLen,
+      ropeLenVel: 0,
+      bounceUntil: 0,
       dragTarget: { x: startAnchor.x, y: startAnchor.y + layoutRef.current.ropeLen },
       smoothTarget: { x: startAnchor.x, y: startAnchor.y + layoutRef.current.ropeLen },
       pointerVel: { x: 0, y: 0 },
       awake: true,
       drawn: false,
+      introActive: false,
+      introStart: 0,
+      introPlayed: false,
+      introPrevGhost: null,
     };
     physRef.current = phys;
 
@@ -1054,9 +1087,13 @@ export default function InteractiveIdCard({
     window.addEventListener("resize", sizeCanvas);
 
     const pivot = () => phys.nodes[phys.nodes.length - 1];
-    const prevEnd = () => phys.nodes[phys.nodes.length - 2];
+    // Tangent baseline for the card angle: measured over the last three
+    // segments, not the final one. On compact layouts a single segment is
+    // only ~13px, so the last-segment tangent whips around whenever the
+    // rope end curves — 3 segments (~40px, ~92px on desktop) is stable.
+    const prevEnd = () => phys.nodes[phys.nodes.length - 4];
 
-    const stepPhysics = (dtN: number) => {
+    const stepPhysics = (dtN: number, now: number) => {
       const sub = 2;
       const sdt = dtN / sub;
       const gravity = 0.3 * sdt * sdt;
@@ -1065,18 +1102,104 @@ export default function InteractiveIdCard({
       const geo = layoutRef.current;
       const anchor = anchorFor(geo);
 
-      /* Elastic strap: while dragging far away the rope stretches out
-         (up to 1.5x) and springs back to its natural length on release. */
-      const targetLen = phys.dragging
+      /* Starter animation: an invisible hand pulls the badge down-and-to
+         one side (stretching the strap), holds a beat, then drops it.
+         The release hands the ghost's velocity to the rope end and opens
+         the bounce window (see strap-length recovery below), so the
+         badge snaps/bounces at the bottom of the strap like a dropped
+         badge, then settles — no separate keyframe animation, so strap,
+         hardware and card stay in perfect sync. Any real pointer press
+         cancels it (onPointerDown). */
+      if (phys.introActive && !phys.dragging) {
+        const t = now - phys.introStart;
+        const rest = { x: anchor.x, y: anchor.y + geo.ropeLen };
+        // Pull toward the lower-left: on desktop that swings the card into
+        // the empty centre of the hero; on compact the angle is small so
+        // the card stays fully on-screen while the stretch reads clearly.
+        const ang = geo.compact ? 0.12 : 0.28; // ~7° / ~16° from vertical
+        const dist = geo.ropeLen * (geo.compact ? 1.36 : 1.28);
+        const pulled = {
+          x: anchor.x - Math.sin(ang) * dist,
+          y: anchor.y + Math.cos(ang) * dist,
+        };
+        if (t >= INTRO_HOLD_MS) {
+          phys.introActive = false;
+          // Open the elastic-bounce window: for the next INTRO_BOUNCE_MS
+          // the strap length is driven by the underdamped spring (below),
+          // so the dropped badge snaps at the bottom and bounces a few
+          // times before settling. User drags never open this window.
+          phys.bounceUntil = now + INTRO_BOUNCE_MS;
+          phys.ropeLenVel = 0;
+          const prev = phys.introPrevGhost;
+          phys.introPrevGhost = null;
+          if (prev) {
+            const end = pivot();
+            end.px = end.x - clamp((phys.dragTarget.x - prev.x) * 0.4, -6, 6);
+            end.py = end.y - clamp((phys.dragTarget.y - prev.y) * 0.4, -6, 6);
+          }
+        } else if (t < INTRO_PULL_MS) {
+          const k = t / INTRO_PULL_MS;
+          // easeInOutCubic: gathers then drops — the badge accelerates
+          // into the stretched bottom position like it was let go there.
+          const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+          phys.introPrevGhost = { ...phys.dragTarget };
+          phys.dragTarget = {
+            x: rest.x + (pulled.x - rest.x) * e,
+            y: rest.y + (pulled.y - rest.y) * e,
+          };
+        } else {
+          // hold: barely-there wobble so it reads as a held badge, not a freeze-frame
+          const w = t - INTRO_PULL_MS;
+          phys.introPrevGhost = { ...phys.dragTarget };
+          phys.dragTarget = {
+            x: pulled.x + Math.sin(w * 0.02) * 3,
+            y: pulled.y + Math.cos(w * 0.017) * 2,
+          };
+        }
+      }
+      const pulling = phys.dragging || phys.introActive;
+
+      /* Strap length recovery — two modes:
+         - Default (user drags, intro pull): the original exponential
+           recovery toward the stretched/natural target. Unchanged feel.
+         - Intro bounce window (opened when the starter drop releases):
+           an underdamped spring toward natural length, so the strap
+           snaps PAST natural length and the badge bounces at the bottom
+           a few times with decaying amplitude. Entrance only. */
+      const targetLen = pulling
         ? clamp(
             Math.hypot(phys.dragTarget.x - anchor.x, phys.dragTarget.y - anchor.y),
             geo.ropeLen,
             geo.ropeLen * 1.5
           )
         : geo.ropeLen;
-      const stretchRate = phys.dragging ? 0.05 : 0.09;
-      phys.ropeLenCurrent +=
-        (targetLen - phys.ropeLenCurrent) * (1 - Math.pow(1 - stretchRate, dtN));
+      if (!pulling && now < phys.bounceUntil) {
+        const omega = 13; // ≈0.5s bounce period
+        const zeta = 0.18;
+        let remaining = dtN / 60;
+        while (remaining > 0) {
+          const h = Math.min(remaining, 1 / 120); // substep for stability at low fps
+          const accel =
+            (geo.ropeLen - phys.ropeLenCurrent) * omega * omega -
+            2 * zeta * omega * phys.ropeLenVel;
+          phys.ropeLenVel = clamp(phys.ropeLenVel + accel * h, -3000, 3000);
+          phys.ropeLenCurrent += phys.ropeLenVel * h;
+          remaining -= h;
+        }
+        // Over-contract a little during the snap (that throws the badge up
+        // into its bounce), but never to extremes.
+        phys.ropeLenCurrent = clamp(
+          phys.ropeLenCurrent,
+          geo.ropeLen * 0.88,
+          geo.ropeLen * 1.55
+        );
+      } else {
+        phys.ropeLenVel = 0;
+        phys.bounceUntil = 0; // window closed / superseded by a user pull
+        const stretchRate = phys.dragging ? 0.05 : 0.09;
+        phys.ropeLenCurrent +=
+          (targetLen - phys.ropeLenCurrent) * (1 - Math.pow(1 - stretchRate, dtN));
+      }
       const dynSegLen = phys.ropeLenCurrent / (ROPE_NODES - 1);
 
       for (let s = 0; s < sub; s++) {
@@ -1097,7 +1220,7 @@ export default function InteractiveIdCard({
            The target is smoothed first, so the badge trails the cursor
            slowly and heavily like a real badge on a strap — never snapping
            to it or jittering with every small cursor movement. */
-        if (phys.dragging) {
+        if (pulling) {
           // decay stale pointer velocity so holding still then releasing
           // doesn't fling the badge with an old movement's speed
           phys.pointerVel.x *= 0.9;
@@ -1124,7 +1247,7 @@ export default function InteractiveIdCard({
             const dist = Math.hypot(dx, dy) || 0.0001;
             const diff = (dist - dynSegLen) / dist;
             const aPinned = i === 0;
-            const bPinned = phys.dragging && i + 1 === ROPE_NODES - 1;
+            const bPinned = pulling && i + 1 === ROPE_NODES - 1;
             if (aPinned && bPinned) continue;
             if (aPinned) {
               b.x -= dx * diff; b.y -= dy * diff;
@@ -1171,9 +1294,9 @@ export default function InteractiveIdCard({
       raf = requestAnimationFrame(frame);
       const dtMs = clamp(now - lastT, 1, 50);
       lastT = now;
-      if (!phys.awake && !phys.dragging && phys.drawn) return;
+      if (!phys.awake && !phys.dragging && !phys.introActive && phys.drawn) return;
 
-      stepPhysics(dtMs / 16.667);
+      stepPhysics(dtMs / 16.667, now);
       applyTransform();
       // clear in canvas space, then translate into stage coordinates
       ctx.setTransform(dprNow, 0, 0, dprNow, 0, 0);
@@ -1189,13 +1312,19 @@ export default function InteractiveIdCard({
       /* Sleep ONLY once the badge has swung back to its rest position
          (hanging straight under the anchor) and truly stopped. Sleeping
          anywhere else would freeze it mid-swing where it was released. */
-      if (!phys.dragging) {
+      if (!phys.dragging && !phys.introActive) {
         const end = pivot();
         const rest = anchorFor(layoutRef.current);
         const distRest = Math.hypot(end.x - rest.x, end.y - (rest.y + layoutRef.current.ropeLen));
         let vel = Math.abs(phys.angleVel) * 40;
         for (const n of phys.nodes) vel += Math.hypot(n.x - n.px, n.y - n.py);
-        if (distRest < 8 && Math.abs(phys.angle) < 0.03 && vel < 0.5) {
+        // Also require the strap-length spring itself to be settled —
+        // otherwise the badge could freeze mid-bounce as it crosses the
+        // rest position with the elastic snap still oscillating.
+        const lenSettled =
+          Math.abs(phys.ropeLenCurrent - layoutRef.current.ropeLen) < 4 &&
+          Math.abs(phys.ropeLenVel) < 30;
+        if (distRest < 8 && Math.abs(phys.angle) < 0.03 && vel < 0.5 && lenSettled) {
           phys.awake = false;
         }
       }
@@ -1208,6 +1337,51 @@ export default function InteractiveIdCard({
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", sizeCanvas);
       physRef.current = null;
+    };
+  }, []);
+
+  /* Starter animation trigger: the first time the badge scrolls into view
+     (immediately on desktop, where it's above the fold; on mobile, when the
+     visitor scrolls down to it — by then a load-time animation would long
+     be over), play the one-time ghost pull. Skipped entirely for
+     reduced-motion users and the moment the visitor touches the card. */
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    let delay: number | null = null;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        observer.disconnect();
+        const phys = physRef.current;
+        if (!phys || phys.introPlayed) return;
+        phys.introPlayed = true; // one-shot, even if cancelled mid-pull below
+        delay = window.setTimeout(() => {
+          // Re-check: a press or layout change may have intervened, and the
+          // card must still actually be on screen (a fast scroll-past must
+          // not spend the one-shot while nobody is looking at the badge).
+          const r = cardRef.current?.getBoundingClientRect();
+          if (!r || r.bottom < 0 || r.top > window.innerHeight * 0.9) return;
+          if (physRef.current !== phys || phys.dragging || phys.introActive) return;
+          phys.introStart = performance.now();
+          phys.introPrevGhost = null;
+          phys.smoothTarget = { ...phys.dragTarget };
+          phys.introActive = true;
+          phys.awake = true;
+          phys.drawn = false;
+        }, INTRO_DELAY_MS);
+      },
+      // Observe the CARD (not the taller wrap): on mobile the wrap crosses
+      // 25% visibility while the card is still mostly below the fold, which
+      // would spend the animation before the visitor can see it.
+      { threshold: 0.7 }
+    );
+    observer.observe(card);
+    return () => {
+      observer.disconnect();
+      if (delay) window.clearTimeout(delay);
     };
   }, []);
 
@@ -1243,6 +1417,9 @@ export default function InteractiveIdCard({
     // pointer has actually travelled (>= 6px in onPointerMove). A plain
     // press reads as a click, and cursor movement alone never moves it.
     phys.dragging = false;
+    phys.introActive = false; // visitor took over: stop the ghost pull at once
+    phys.bounceUntil = 0; // ...and end the intro bounce window immediately
+    phys.introPlayed = true;
     phys.pointerVel = { x: 0, y: 0 };
     phys.dragTarget = clampToRope({ x: end.x, y: end.y });
     phys.smoothTarget = { ...phys.dragTarget };
