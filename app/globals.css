@@ -2,13 +2,16 @@
 
 /* ---------- Base ---------- */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* The site is always dark (#030710 sections). Body gets the same colour so
+     the area revealed by overscroll (pulling past the top) is dark too,
+     instead of flashing white. */
+  --background: #030710;
+  --foreground: #ededed;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
+    --background: #030710;
     --foreground: #ededed;
   }
 }

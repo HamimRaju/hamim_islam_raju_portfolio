@@ -240,7 +240,10 @@ function useScrollEffects(mainRef: RefObject<HTMLElement | null>, sectionIds: st
                     "--progress",
                     String(max > 0 ? Math.min(1, Math.max(0, y / max)) : 0)
                 );
-                main.style.setProperty("--scroll", reduce ? "0" : String(Math.round(y)));
+                /* Clamp at 0: during overscroll (pulling past the top) some
+                   browsers report a negative scrollY, which would otherwise
+                   parallax-drift the hero/ID card upward against the pull. */
+                main.style.setProperty("--scroll", reduce ? "0" : String(Math.max(0, Math.round(y))));
 
                 // 3. Back-to-top visibility
                 setShowTop(y > 600);
@@ -796,10 +799,16 @@ export default function Home({
     }
 
     return (
+        /* overflow-clip (not just x): anything drawn above <main>'s top edge —
+           notably the ID badge ribbon, which reaches up over the navbar — is
+           clipped exactly at the page top. Without it, pulling the page down
+           (overscroll) left the ribbon painted over the overscroll area above
+           the page while the rest of the page moved down. `clip` (unlike
+           `hidden`) creates no scroll container, so the sticky header still works. */
         <main
             ref={mainRef}
             id="home"
-            className="relative isolate min-h-screen overflow-x-clip bg-[#030710] text-white"
+            className="relative isolate min-h-screen overflow-clip bg-[#030710] text-white"
         >
             {/* Background effects */}
             <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_78%_42%,rgba(0,91,83,0.24),transparent_38%),linear-gradient(115deg,#030610,#030b14_58%,#03151c)]" />

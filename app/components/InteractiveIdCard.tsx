@@ -9,6 +9,8 @@ import { Braces, Code2, Database, Globe, Terminal } from "lucide-react";
 
    - Click-and-drag ONLY: hover / cursor movement never moves the badge.
    - A short stationary click (< 6px of pointer travel) flips the card 180°.
+   - After AUTO_FLIP_BACK_DELAY_MS on the back face, the card flips itself
+     back to the front (clicking again beforehand cancels the timer).
    - The strap is a 14-node Verlet rope with Catmull-Rom interpolation,
      frame-rate-independent dt, heavy damping, bending stiffness and a
      damped angular spring on the card, so it swings like a real badge.
@@ -32,6 +34,10 @@ const TOP_EXTEND = 190;
 const STAGE_H = 852;
 const CARD_W = 312;
 const CARD_H = 452;
+// How long the back face stays up after a flip before the card turns itself
+// back to the front. A manual click during this window flips it back sooner
+// and cancels the pending auto-flip.
+const AUTO_FLIP_BACK_DELAY_MS = 3000;
 const SLOT_CY = 17; // slot centre from the card's top edge (pivot point)
 const ROPE_NODES = 14;
 // Longer rope (reaches the navbar top) but a shorter drop to the card,
@@ -798,7 +804,7 @@ function CardBack() {
           <span className={punct}>{"}"};</span>
         </CodeLine>
         <CodeLine>
-          <span className="italic text-slate-500">{"// click to flip back"}</span>
+          <span className="italic text-slate-500">{"// auto-flips back · click to flip"}</span>
         </CodeLine>
       </div>
 
@@ -884,6 +890,17 @@ export default function InteractiveIdCard({
   const [scale, setScale] = useState(1);
   const [flipped, setFlipped] = useState(false);
   const [draggingUi, setDraggingUi] = useState(false);
+
+  /* Auto flip-back: while the back face is showing, start a timer that
+     turns the card to the front after AUTO_FLIP_BACK_DELAY_MS. The cleanup
+     runs whenever `flipped` goes false (manual click / Enter / Space) or
+     the component unmounts, so a manual flip-back never leaves a stray
+     timer behind that would flip the card again unexpectedly. */
+  useEffect(() => {
+    if (!flipped) return;
+    const timer = window.setTimeout(() => setFlipped(false), AUTO_FLIP_BACK_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [flipped]);
 
   /* Fit the fixed 420px-wide design stage into whatever column it lands in. */
   useEffect(() => {
@@ -1250,8 +1267,8 @@ export default function InteractiveIdCard({
             role="button"
             tabIndex={0}
             aria-pressed={flipped}
-            aria-label="Developer ID card — drag to swing, click or press Enter to flip"
-            title="Drag to swing · Click to flip"
+            aria-label="Developer ID card — drag to swing, click or press Enter to flip; the back face flips back to the front automatically after a few seconds"
+            title="Drag to swing · Click to flip (auto-flips back)"
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={endDrag}
